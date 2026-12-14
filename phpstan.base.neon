@@ -1,0 +1,22 @@
+# PHPStan config shared by every Laravel service.
+# Each service has its own phpstan.neon that includes Larastan FIRST, then this file
+# (see docs/coding-standards.md).
+parameters:
+    level: 8
+
+    treatPhpDocTypesAsCertain: false
+    reportUnmatchedIgnoredErrors: true
+    checkFunctionNameCase: true
+    checkInternalClassCaseSensitivity: true
+    checkTooWideReturnTypesInProtectedAndPublicMethods: true
+    checkUninitializedProperties: true
+    checkImplicitMixed: false
+
+    # Larastan
+    checkModelProperties: true
+    checkOctaneCompatibility: true
+
+    excludePaths:
+        - bootstrap/cache/*
+        - storage/*
+        - database/migrations/*

@@ -1,0 +1,154 @@
+# golangci-lint v2 — shared by every Go service.
+# golangci-lint searches for its config from the current directory upward, so
+# running it in services/order-service or services/inventory-service picks up this file.
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  # standard = errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    # Errors and resources
+    - bodyclose        # forgotten resp.Body close
+    - rowserrcheck     # forgotten rows.Err() check
+    - sqlclosecheck    # forgotten rows/stmt close
+    - errorlint        # compare errors with errors.Is/As, wrap with %w
+    - errname          # ErrXxx / XxxError
+    - nilerr           # returning nil when err != nil
+    - forcetypeassert  # type assertion without ok check
+
+    # Context and concurrency
+    - contextcheck     # context passed all the way through
+    - containedctx     # no context stored in structs
+    - fatcontext       # no nested contexts created in loops
+    - noctx            # HTTP requests must carry a context
+
+    # Safety and correctness
+    - gosec
+    - exhaustive       # switch on enums (order status...) must cover every case
+    - musttag          # structs marshalled to JSON must have tags
+
+    # Project conventions
+    - depguard
+    - forbidigo
+    - sloglint
+
+    # Code quality
+    - copyloopvar
+    - gocognit
+    - gocritic
+    - misspell
+    - nakedret
+    - nolintlint
+    - revive
+    - unconvert
+    - unparam
+    - usestdlibvars
+
+  settings:
+    depguard:
+      rules:
+        main:
+          deny:
+            - pkg: gorm.io/gorm
+              desc: "This project uses pgx + plain SQL to learn transactions and locking"
+            - pkg: github.com/lib/pq
+              desc: "Use github.com/jackc/pgx/v5"
+            - pkg: github.com/streadway/amqp
+              desc: "Unmaintained, use github.com/rabbitmq/amqp091-go"
+            - pkg: github.com/sirupsen/logrus
+              desc: "Use log/slog"
+
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: "Use slog (structured logs with correlation_id)"
+        - pattern: ^log\.(Print|Fatal|Panic)(f|ln)?$
+          msg: "Use slog; only exit the process in main"
+        - pattern: ^http\.(Get|Post|Head|PostForm)$
+          msg: "No timeout/context. Use an http.Client with a timeout + NewRequestWithContext"
+        - pattern: ^http\.DefaultClient$
+          msg: "DefaultClient has no timeout"
+        - pattern: ^context\.TODO$
+          msg: "Pass the real context from the request/consumer"
+
+    sloglint:
+      no-mixed-args: true
+      kv-only: false
+      attr-only: false
+      static-msg: true
+      key-naming-case: snake
+      context: scope
+
+    exhaustive:
+      default-signifies-exhaustive: true
+
+    gocognit:
+      min-complexity: 20
+
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - performance
+
+    nakedret:
+      max-func-lines: 0
+
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+    revive:
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: error-naming
+        - name: error-return
+        - name: error-strings
+        - name: errorf
+        - name: exported
+          disabled: true
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: receiver-naming
+        - name: redefines-builtin-id
+        - name: superfluous-else
+        - name: unexported-return
+        - name: unreachable-code
+        - name: unused-parameter
+        - name: var-naming
+
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - gosec
+          - forcetypeassert
+          - gocognit
+          - containedctx
+          - unparam
+      # main may exit the process
+      - path: cmd/
+        linters:
+          - forbidigo
+        text: "log\\.Fatal"
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/nguyenthanhthuc2000/mini-commerce-microservices
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

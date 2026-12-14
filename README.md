@@ -1,0 +1,126 @@
+# Mini Commerce Microservices
+
+A mini e-commerce system built as microservices to practice sagas over RabbitMQ, the Transactional Outbox, idempotency, and preventing overselling.
+
+**Stack:** React + TypeScript · Laravel · Go + Gin · MySQL · PostgreSQL · RabbitMQ · Redis · Nginx · Docker Compose
+
+## Documentation
+
+| File | Contents |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | Components, business flows, correctness mechanisms, security, failure scenarios |
+| [docs/database-schema.md](docs/database-schema.md) | Schema per database, constraints, invariants |
+| [docs/api-contracts.md](docs/api-contracts.md) | REST API, request/response conventions, error codes |
+| [docs/event-contracts.md](docs/event-contracts.md) | Events, RabbitMQ topology, retry/DLQ, consumer rules |
+| [docs/roadmap.md](docs/roadmap.md) | 14-day plan, test scenarios, Definition of Done |
+| [docs/coding-standards.md](docs/coding-standards.md) | Linting, formatting, scaffolding without losing config |
+| [REVIEW.md](REVIEW.md) | Review checklist |
+| [CLAUDE.md](CLAUDE.md) | Rules for Claude Code; per-component rules in `.claude/rules/`, skills in `.claude/skills/` |
+
+## Overview
+
+```mermaid
+flowchart LR
+    FE[React] --> GW[Nginx]
+    GW --> AUTH[Auth<br/>Laravel + MySQL]
+    GW --> PRODUCT[Product<br/>Laravel + MySQL]
+    GW --> ORDER[Order<br/>Go + PostgreSQL]
+    GW --> INVENTORY[Inventory<br/>Go + PostgreSQL]
+    ORDER -->|REST: product prices| PRODUCT
+    ORDER <-->|events| MQ[RabbitMQ]
+    INVENTORY <-->|events| MQ
+```
+
+Placing an order is asynchronous:
+
+1. `POST /api/orders` fetches prices from Product, stores a `PENDING` order plus an `order.created` event in the outbox, and returns `202`.
+2. Inventory consumes `order.created`, reserves stock in one transaction, and emits `inventory.reserved` or `inventory.reservation_failed`.
+3. Order consumes the result and moves to `CONFIRMED` or `REJECTED`. The frontend polls for the status.
+
+Details in [docs/architecture.md](docs/architecture.md#5-business-flows).
+
+## Repository structure
+
+```text
+mini-commerce-microservices/
+├── frontend/
+│   └── web-app/              # React + TypeScript
+├── services/
+│   ├── auth-service/         # Laravel + MySQL
+│   ├── product-service/      # Laravel + MySQL
+│   ├── order-service/        # Go + PostgreSQL
+│   └── inventory-service/    # Go + PostgreSQL
+├── infrastructure/
+│   ├── nginx/
+│   ├── mysql/
+│   ├── postgres/
+│   ├── rabbitmq/             # definitions.json: exchange, queues, retry, DLQ
+│   └── redis/
+├── docs/
+├── secrets/                  # JWT keys, gitignored
+├── .claude/
+│   ├── rules/                # per-component rules for Claude Code
+│   └── skills/               # add-event, db-migration, verify-consistency, review-architecture
+├── .editorconfig
+├── .golangci.yml             # shared Go lint config
+├── pint.json                 # shared PHP format config
+├── phpstan.base.neon         # shared PHPStan config
+├── CLAUDE.md
+├── REVIEW.md
+├── docker-compose.yml
+├── .env.example
+├── .gitignore
+└── README.md
+```
+
+Go services share one layout:
+
+```text
+cmd/api/                 # main, wiring, graceful shutdown
+internal/
+  config/
+  handler/               # HTTP (Gin)
+  consumer/              # RabbitMQ consumers
+  messaging/             # AMQP connection, publisher, envelope
+  outbox/                # outbox relay
+  service/               # business logic
+  repository/            # plain SQL with pgx
+  model/
+  middleware/            # JWT, correlation ID, logging
+migrations/
+tests/
+```
+
+## Local ports
+
+| Service | Port |
+|---|---:|
+| Nginx (gateway) | 80 |
+| React (dev) | 5173 |
+| Auth | 8001 |
+| Product | 8002 |
+| Order | 8003 |
+| Inventory | 8004 |
+| MySQL | 3306 |
+| PostgreSQL | 5432 |
+| RabbitMQ AMQP / Management | 5672 / 15672 |
+| Redis | 6379 |
+
+Ports 8001–8004 are for direct debugging only. Inside the Docker network, services call each other by service name (`http://product-service:8000`), never `localhost`.
+
+## Running
+
+> Work in progress following the [roadmap](docs/roadmap.md). The commands below work once Day 1 is done.
+
+```bash
+cp .env.example .env
+./infrastructure/scripts/generate-jwt-keys.sh
+docker compose up -d
+```
+
+Tests:
+
+```bash
+make test-integration   # end-to-end
+make test-last-item     # 1000 concurrent orders, stock of 1
+```

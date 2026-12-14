@@ -1,0 +1,36 @@
+---
+paths:
+  - "docker-compose*.yml"
+  - "infrastructure/**"
+  - ".env.example"
+  - "Makefile"
+  - "**/Dockerfile"
+---
+
+# Infrastructure (Docker Compose, images, env)
+
+## Docker Compose
+
+- One compose file for the whole system; service names match directory names (`auth-service`, `order-service`, ...).
+- Every container has a `healthcheck`. Application services use `depends_on: { <dep>: { condition: service_healthy } }`.
+- Only the gateway (80), RabbitMQ management (15672), and debug ports listed in the README are published. Databases are published for local debugging only and bound to `127.0.0.1`.
+- Named volumes for MySQL, PostgreSQL, RabbitMQ data. `docker compose down -v` must give a clean slate.
+- RabbitMQ loads `infrastructure/rabbitmq/definitions.json` via `load_definitions` in `rabbitmq.conf`.
+- `secrets/jwt/` is mounted read-only: private key only into `auth-service`, public key into the other services.
+- Services must scale horizontally (`--scale inventory-service=3`): no fixed `container_name`, no host port on scaled services.
+
+## Images
+
+- Multi-stage builds. Go: build with `CGO_ENABLED=0`, run on `gcr.io/distroless/static` or `alpine` as non-root. Laravel: composer install `--no-dev --optimize-autoloader` in production image; php-fpm + web server or Octane. Frontend: build with Node, serve `dist/` from Nginx.
+- No secrets in images or build args. `.dockerignore` excludes `vendor/`, `node_modules/`, `.env`, `secrets/`.
+- Pin base image versions (no `latest`).
+
+## Environment
+
+- Every variable used anywhere appears in `.env.example` with a safe placeholder and a one-line comment.
+- Real `.env` and `secrets/` are gitignored.
+- Variable names are prefixed per service when not shared (`ORDER_DB_DSN`, `INVENTORY_DB_DSN`, ...).
+
+## Makefile
+
+Targets stay thin wrappers: `up`, `down`, `logs`, `lint`, `test`, `test-integration`, `test-last-item`, `migrate`, `seed`. Each target prints what it runs and fails on the first error.
