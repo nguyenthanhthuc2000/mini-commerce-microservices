@@ -1,0 +1,11 @@
+# Publishes the application services for direct debugging. Not compatible with --scale.
+#   docker compose -f docker-compose.yml -f docker-compose.debug.yml up -d
+services:
+  auth-service:
+    ports: ["127.0.0.1:8001:8000"]
+  product-service:
+    ports: ["127.0.0.1:8002:8000"]
+  order-service:
+    ports: ["127.0.0.1:8003:8000"]
+  inventory-service:
+    ports: ["127.0.0.1:8004:8000"]

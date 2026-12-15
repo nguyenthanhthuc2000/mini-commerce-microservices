@@ -10,16 +10,26 @@ define in_services
 	done
 endef
 
-.PHONY: up down logs lint test
+.PHONY: up down logs migrate seed lint test
 
 up:
-	docker compose up -d --wait
+	docker compose up -d --build --wait
 
 down:
 	docker compose down
 
 logs:
 	docker compose logs -f --tail=100
+
+migrate:
+	docker compose run --rm auth-migrate
+	docker compose run --rm product-migrate
+	docker compose run --rm order-migrate
+	docker compose run --rm inventory-migrate
+
+# Demo accounts, products and stock
+seed:
+	./infrastructure/scripts/seed.sh
 
 lint:
 	$(call in_services,$(GO_SERVICES),go.mod,golangci-lint run ./...)

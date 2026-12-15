@@ -122,13 +122,16 @@ docker compose up -d --scale inventory-service=3                         # scali
 
 ## Running
 
-> Work in progress following the [roadmap](docs/roadmap.md). Infrastructure works today; services and tests are added step by step.
+> Work in progress following the [roadmap](docs/roadmap.md). Ordering works up to `PENDING`: the messaging between Order and Inventory that confirms or rejects orders is not built yet.
 
 ```bash
 cp .env.example .env
 ./infrastructure/scripts/generate-jwt-keys.sh
-docker compose up -d
+make up      # builds the images, runs the migrations, waits until everything is healthy
+make seed    # demo accounts, products and 100 units of each product
 ```
+
+Open http://localhost and log in as `user1@example.com` (up to `user100`) or `admin@example.com`, password `password123`.
 
 Tests:
 

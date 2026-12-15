@@ -2,6 +2,53 @@
 # under the name of their directory and listen on port 8000.
 name: mini-commerce
 
+x-auth: &auth
+  build: ./services/auth-service
+  image: mini-commerce/auth-service
+  environment:
+    APP_ENV: ${APP_ENV:-local}
+    DB_HOST: mysql
+    DB_DATABASE: auth_db
+    DB_USERNAME: auth_user
+    DB_PASSWORD: ${AUTH_DB_PASSWORD:?}
+    JWT_PRIVATE_KEY_PATH: /run/jwt/private.pem
+    JWT_PUBLIC_KEY_PATH: /run/jwt/public.pem
+  volumes:
+    - ./secrets/jwt/private.pem:/run/jwt/private.pem:ro
+    - ./secrets/jwt/public.pem:/run/jwt/public.pem:ro
+
+x-product: &product
+  build: ./services/product-service
+  image: mini-commerce/product-service
+  environment:
+    APP_ENV: ${APP_ENV:-local}
+    DB_HOST: mysql
+    DB_DATABASE: product_db
+    DB_USERNAME: product_user
+    DB_PASSWORD: ${PRODUCT_DB_PASSWORD:?}
+    JWT_PUBLIC_KEY_PATH: /run/jwt/public.pem
+  volumes:
+    - ./secrets/jwt/public.pem:/run/jwt/public.pem:ro
+
+x-order: &order
+  build: ./services/order-service
+  image: mini-commerce/order-service
+  environment:
+    ORDER_DB_DSN: postgres://order_user:${ORDER_DB_PASSWORD:?}@postgres:5432/order_db?sslmode=disable
+    PRODUCT_SERVICE_URL: http://product-service:8000
+    JWT_PUBLIC_KEY_PATH: /run/jwt/public.pem
+  volumes:
+    - ./secrets/jwt/public.pem:/run/jwt/public.pem:ro
+
+x-inventory: &inventory
+  build: ./services/inventory-service
+  image: mini-commerce/inventory-service
+  environment:
+    INVENTORY_DB_DSN: postgres://inventory_user:${INVENTORY_DB_PASSWORD:?}@postgres:5432/inventory_db?sslmode=disable
+    JWT_PUBLIC_KEY_PATH: /run/jwt/public.pem
+  volumes:
+    - ./secrets/jwt/public.pem:/run/jwt/public.pem:ro
+
 services:
   mysql:
     image: mysql:8.4
@@ -85,6 +132,68 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  auth-migrate:
+    <<: *auth
+    command: ["php", "artisan", "migrate", "--force"]
+    healthcheck:
+      disable: true
+    depends_on:
+      mysql: { condition: service_healthy }
+
+  auth-service:
+    <<: *auth
+    depends_on:
+      mysql: { condition: service_healthy }
+      auth-migrate: { condition: service_completed_successfully }
+
+  product-migrate:
+    <<: *product
+    command: ["php", "artisan", "migrate", "--force"]
+    healthcheck:
+      disable: true
+    depends_on:
+      mysql: { condition: service_healthy }
+
+  product-service:
+    <<: *product
+    depends_on:
+      mysql: { condition: service_healthy }
+      product-migrate: { condition: service_completed_successfully }
+
+  order-migrate:
+    <<: *order
+    command: ["/app/migrate", "up"]
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  order-service:
+    <<: *order
+    stop_grace_period: 30s
+    depends_on:
+      postgres: { condition: service_healthy }
+      order-migrate: { condition: service_completed_successfully }
+
+  inventory-migrate:
+    <<: *inventory
+    command: ["/app/migrate", "up"]
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  inventory-service:
+    <<: *inventory
+    stop_grace_period: 30s
+    depends_on:
+      postgres: { condition: service_healthy }
+      inventory-migrate: { condition: service_completed_successfully }
+
+  web-app:
+    build: ./frontend/web-app
+    image: mini-commerce/web-app
 
 volumes:
   mysql-data:
