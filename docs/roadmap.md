@@ -187,7 +187,7 @@ Keep the styling simple; the learning goals are in the backend.
 
 - [x] **9.1 Scaffold.** Vite + React + TypeScript per [coding-standards.md §2](coding-standards.md#2-scaffolding-without-losing-config-files), ESLint, Prettier, Vitest with a `test` script, TanStack Query, Zustand.
   **Done when:** lint, typecheck, format check and tests all pass.
-- [ ] **9.2 HTTP client and auth.** Axios instance, error envelope, login, register, protected routes. A `401` from the login request itself shows an error instead of redirecting.
+- [x] **9.2 HTTP client and auth.** Axios instance, error envelope, login, register, protected routes. A `401` from the login request itself shows an error instead of redirecting.
   **Done when:** login works through the gateway and a wrong password shows a message.
 - [x] **9.3 Products.** List with search, pagination and stock; detail page.
   **Done when:** loading, error and empty states all render.
