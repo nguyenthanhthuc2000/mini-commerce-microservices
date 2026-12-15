@@ -267,7 +267,7 @@ With one replica, Compose causes a few seconds of downtime while it replaces the
 
 ### 11.2. Order of steps
 
-1. **Topology**, if it changed. `definitions.json` is loaded only when RabbitMQ starts, so import it into the running broker: `docker compose exec rabbitmq rabbitmqctl import_definitions <path>`. Importing adds objects; it does not remove old ones or change the arguments of an existing queue (create a queue with a new name instead).
+1. **Topology**, if it changed. `definitions.json` is loaded only when RabbitMQ starts, so import it into the running broker: `docker compose exec rabbitmq rabbitmqctl import_definitions /etc/rabbitmq/definitions.d/definitions.json`. Importing adds objects; it does not remove old ones or change the arguments of an existing queue (create a queue with a new name instead).
 2. **Migrations** that only add things.
 3. **Consumers** of a new event or version.
 4. **Publishers** of that event.

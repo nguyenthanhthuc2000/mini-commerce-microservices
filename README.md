@@ -109,11 +109,20 @@ tests/
 | RabbitMQ AMQP / Management | 5672 / 15672 |
 | Redis | 6379 |
 
-Ports 8001–8004 are for direct debugging only. Inside the Docker network, services call each other by service name (`http://product-service:8000`), never `localhost`.
+Every infrastructure port can be changed in `.env` (for example `POSTGRES_PORT`) when another program already uses it; databases, RabbitMQ and Redis listen on `127.0.0.1` only.
+
+Ports 8001–8004 are for direct debugging only and are published by `docker-compose.debug.yml`, not by the main file, because a fixed host port prevents `--scale`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.debug.yml up -d   # with debug ports
+docker compose up -d --scale inventory-service=3                         # scaling, without them
+```
+
+ Inside the Docker network, services call each other by service name (`http://product-service:8000`), never `localhost`.
 
 ## Running
 
-> Work in progress following the [roadmap](docs/roadmap.md). The commands below work once Day 1 is done.
+> Work in progress following the [roadmap](docs/roadmap.md). Infrastructure works today; services and tests are added step by step.
 
 ```bash
 cp .env.example .env
