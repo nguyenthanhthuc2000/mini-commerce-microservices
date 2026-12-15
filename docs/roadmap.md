@@ -72,19 +72,19 @@ How to use it:
 
 #### Day 2 — Auth Service (Laravel)
 
-- [ ] **2.1 Scaffold.** Laravel per [coding-standards.md §2](coding-standards.md#2-scaffolding-without-losing-config-files), Pint, PHPStan, Dockerfile with php-fpm/Octane, added to compose.
+- [x] **2.1 Scaffold.** Laravel per [coding-standards.md §2](coding-standards.md#2-scaffolding-without-losing-config-files), Pint, PHPStan, Dockerfile with php-fpm/Octane, added to compose.
   **Done when:** `composer lint` passes and `/health` answers inside the Docker network.
-- [ ] **2.2 Error envelope and correlation ID.** One exception renderer, correlation ID middleware, JSON logs.
+- [x] **2.2 Error envelope and correlation ID.** One exception renderer, correlation ID middleware, JSON logs.
   **Done when:** tests show that 400, 401, 404 and 500 all use the envelope.
-- [ ] **2.3 Users and registration.** Migration, model, `POST /api/auth/register`.
+- [x] **2.3 Users and registration.** Migration, model, `POST /api/auth/register`.
   **Done when:** tests cover success, `EMAIL_TAKEN`, and a client-sent `role` being ignored.
-- [ ] **2.4 Login and JWT.** RS256 signing with the claims in [architecture.md §8](architecture.md#8-security).
+- [x] **2.4 Login and JWT.** RS256 signing with the claims in [architecture.md §8](architecture.md#8-security).
   **Done when:** the token verifies with the public key; unknown email and wrong password return the same response.
-- [ ] **2.5 Current user.** JWT middleware and `GET /api/auth/me`. Auth needs the public key too: mount it and update the infrastructure rule.
+- [x] **2.5 Current user.** JWT middleware and `GET /api/auth/me`. Auth needs the public key too: mount it and update the infrastructure rule.
   **Done when:** expired, tampered and wrong-audience tokens all return `401`.
-- [ ] **2.6 Rate limiting.** Login and register, per IP and per email; trust the proxy so the client IP is used, not Nginx's. Add `429` and its error code to `api-contracts.md`.
+- [x] **2.6 Rate limiting.** Login and register, per IP and per email; trust the proxy so the client IP is used, not Nginx's. Add `429` and its error code to `api-contracts.md`.
   **Done when:** a test hits the limit and gets the `429` envelope.
-- [ ] **2.7 Seed data.** 1 admin, 100 users, `php artisan load-test:tokens`.
+- [x] **2.7 Seed data.** 1 admin, 100 users, `php artisan load-test:tokens`.
   **Done when:** the command writes 100 valid tokens.
 
 **Deliverable:** logging in through the gateway returns a JWT that verifies with the public key.

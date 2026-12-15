@@ -54,6 +54,7 @@ Paginated list:
 | 404 | Not found (including another user's order) |
 | 409 | State conflict |
 | 422 | Valid request that breaks a business rule |
+| 429 | Too many attempts; `Retry-After` gives the seconds to wait |
 | 500 | Unexpected error |
 | 503 | A dependency is not responding / overloaded |
 
@@ -65,8 +66,10 @@ Paginated list:
 | `UNAUTHENTICATED` | 401 | All services |
 | `FORBIDDEN` | 403 | All services |
 | `NOT_FOUND` | 404 | All services |
+| `INTERNAL_ERROR` | 500 | All services |
 | `EMAIL_TAKEN` | 409 | Auth |
 | `INVALID_CREDENTIALS` | 401 | Auth |
+| `TOO_MANY_REQUESTS` | 429 | Auth: register and login, per client address and per email |
 | `PRODUCT_NOT_FOUND` | 422 | Order (on create) |
 | `PRODUCT_INACTIVE` | 422 | Order |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | Order: same key, different body |
