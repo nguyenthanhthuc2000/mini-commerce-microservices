@@ -10,28 +10,31 @@ export function Layout() {
 
   return (
     <>
-      <header>
-        <nav aria-label="Main">
-          <NavLink to="/" end>
+      <a className="skip-link" href="#content">
+        Skip to content
+      </a>
+      <header className="site-header">
+        <nav className="container" aria-label="Main">
+          <Link className="brand" to="/">
             Mini Commerce
-          </NavLink>
-          <NavLink to="/cart">Cart ({cartSize})</NavLink>
+          </Link>
           {user ? (
             <>
+              <span className="user-name">{user.name}</span>
               <NavLink to="/orders">My orders</NavLink>
-              <span className="push">{user.name}</span>
-              <button type="button" onClick={signOut}>
+              <button type="button" className="link-button" onClick={signOut}>
                 Log out
               </button>
             </>
           ) : (
-            <Link className="push" to="/login">
-              Log in
-            </Link>
+            <NavLink to="/login">Log in</NavLink>
           )}
+          <NavLink className="cart-link" to="/cart" aria-label={`Cart (${cartSize})`}>
+            Cart <span className="badge">{cartSize}</span>
+          </NavLink>
         </nav>
       </header>
-      <main>
+      <main id="content" className="container" tabIndex={-1}>
         <Outlet />
       </main>
     </>

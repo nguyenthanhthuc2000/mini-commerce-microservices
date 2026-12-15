@@ -17,7 +17,7 @@ export function LoginPage() {
   };
 
   return (
-    <form className="card narrow" onSubmit={submit}>
+    <form className="auth-form" onSubmit={submit}>
       <h1>Log in</h1>
       <label>
         Email

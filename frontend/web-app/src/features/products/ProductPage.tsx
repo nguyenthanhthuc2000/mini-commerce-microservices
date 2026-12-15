@@ -4,10 +4,12 @@ import { Link, useParams } from 'react-router';
 
 import { ErrorMessage } from '@/components/ErrorMessage';
 import { Loading } from '@/components/Loading';
+import { QuantityField } from '@/components/QuantityField';
 import { MAX_QUANTITY, useCart } from '@/features/cart';
 import { formatMoney } from '@/lib/format';
 
 import { productQuery, useStocks } from './hooks';
+import { ProductArt } from './ProductArt';
 import { StockLabel } from './StockLabel';
 
 export function ProductPage() {
@@ -24,43 +26,42 @@ export function ProductPage() {
 
   const available = stocks.data?.get(id);
   return (
-    <article className="card">
-      <h1>{product.data.name}</h1>
-      <p className="price">{formatMoney(product.data.price)}</p>
-      <StockLabel available={available} failed={stocks.isError} />
-      {product.data.description !== null && <p>{product.data.description}</p>}
-      <form
-        className="filters"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setResult(add(id, quantity) ? 'added' : 'full');
-        }}
-      >
-        <label>
-          Quantity
-          <input
-            type="number"
-            required
-            min={1}
-            max={MAX_QUANTITY}
+    <article className="detail">
+      <div className="tile">
+        <ProductArt categoryId={product.data.category_id} />
+      </div>
+      <div className="stack">
+        <Link to="/">All products</Link>
+        <h1>{product.data.name}</h1>
+        <p className="price price-large">{formatMoney(product.data.price)}</p>
+        <StockLabel available={available} failed={stocks.isError} />
+        {product.data.description !== null && <p>{product.data.description}</p>}
+        <form
+          className="buy"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setResult(add(id, quantity) ? 'added' : 'full');
+          }}
+        >
+          <QuantityField
+            label="Quantity"
             value={quantity}
-            onChange={(e) => {
-              setQuantity(e.target.valueAsNumber || 1);
-            }}
+            max={MAX_QUANTITY}
+            onChange={setQuantity}
           />
-        </label>
-        <button type="submit" className="primary" disabled={available === 0}>
-          Add to cart
-        </button>
-      </form>
-      {result === 'added' && (
-        <p role="status">
-          Added. <Link to="/cart">Go to cart</Link>
-        </p>
-      )}
-      {result === 'full' && (
-        <p role="alert">Your cart already holds the maximum number of different products.</p>
-      )}
+          <button type="submit" className="primary" disabled={available === 0}>
+            Add to cart
+          </button>
+        </form>
+        {result === 'added' && (
+          <p role="status" className="notice">
+            Added. <Link to="/cart">Go to cart</Link>
+          </p>
+        )}
+        {result === 'full' && (
+          <p role="alert">Your cart already holds the maximum number of different products.</p>
+        )}
+      </div>
     </article>
   );
 }

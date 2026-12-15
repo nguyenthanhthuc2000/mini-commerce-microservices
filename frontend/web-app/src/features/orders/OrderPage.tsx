@@ -1,11 +1,11 @@
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 
 import { ErrorMessage } from '@/components/ErrorMessage';
 import { Loading } from '@/components/Loading';
 import { formatDateTime, formatMoney } from '@/lib/format';
 
 import { useCancelOrder, useOrder } from './hooks';
-import { RejectReason, StatusLabel } from './status';
+import { StatusLabel, StatusText } from './status';
 
 export function OrderPage() {
   const id = useParams().id ?? '';
@@ -21,49 +21,62 @@ function OrderDetail({ id }: { id: string }) {
 
   const { order } = query;
   return (
-    <article className="card">
-      <h1>Order {order.order_code}</h1>
-      <p aria-live="polite">
-        Status: <StatusLabel status={order.status} />
-      </p>
-      {order.status === 'PENDING' && !query.stillProcessing && (
-        <Loading label="Checking stock, this takes a moment…" />
-      )}
-      {query.stillProcessing && (
-        <p>
-          Your order is still processing.{' '}
-          <button type="button" onClick={query.checkAgain}>
-            Check again
-          </button>
-        </p>
-      )}
-      {order.status === 'REJECTED' && <RejectReason reason={order.reject_reason} />}
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Product</th>
-            <th scope="col">Price</th>
-            <th scope="col">Quantity</th>
-            <th scope="col">Subtotal</th>
-          </tr>
-        </thead>
-        <tbody>
-          {order.items.map((item) => (
-            <tr key={item.product_id}>
-              <td>{item.product_name}</td>
-              <td>{formatMoney(item.unit_price)}</td>
-              <td>{item.quantity}</td>
-              <td>{formatMoney(item.subtotal)}</td>
+    <article className="stack order">
+      <Link to="/orders">My orders</Link>
+      <div>
+        <h1>Order {order.order_code}</h1>
+        <p className="muted">Placed {formatDateTime(order.created_at)}</p>
+      </div>
+      <div className={`status-panel ${order.status.toLowerCase()}`} aria-live="polite">
+        <StatusLabel status={order.status} />
+        {query.stillProcessing ? (
+          <>
+            <p>Your order is still processing.</p>
+            <button type="button" onClick={query.checkAgain}>
+              Check again
+            </button>
+          </>
+        ) : (
+          <StatusText order={order} />
+        )}
+      </div>
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Product</th>
+              <th scope="col" className="number unit-price">
+                Price
+              </th>
+              <th scope="col" className="number">
+                Quantity
+              </th>
+              <th scope="col" className="number">
+                Subtotal
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="price">Total: {formatMoney(order.total_amount)}</p>
-      <p className="muted">Placed {formatDateTime(order.created_at)}, cash on delivery</p>
+          </thead>
+          <tbody>
+            {order.items.map((item) => (
+              <tr key={item.product_id}>
+                <td>{item.product_name}</td>
+                <td className="number unit-price">{formatMoney(item.unit_price)}</td>
+                <td className="number">{item.quantity}</td>
+                <td className="number">{formatMoney(item.subtotal)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="total">
+        <span>Total, cash on delivery</span>
+        <strong>{formatMoney(order.total_amount)}</strong>
+      </p>
       {cancel.isError && <ErrorMessage error={cancel.error} />}
       {(order.status === 'PENDING' || order.status === 'CONFIRMED') && (
         <button
           type="button"
+          className="danger"
           disabled={cancel.isPending}
           onClick={() => {
             cancel.mutate();
