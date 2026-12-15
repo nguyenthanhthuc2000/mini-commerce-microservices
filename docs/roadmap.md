@@ -91,15 +91,15 @@ How to use it:
 
 #### Day 3 — Product Service (Laravel)
 
-- [ ] **3.1 Scaffold.** As 2.1 and 2.2, plus JWT middleware and `role:ADMIN`.
+- [x] **3.1 Scaffold.** As 2.1 and 2.2, plus JWT middleware and `role:ADMIN`.
   **Done when:** a `USER` token gets `403` on an admin route.
-- [ ] **3.2 Schema and seed.** `categories`, `products` (price as `BIGINT`), demo data.
+- [x] **3.2 Schema and seed.** `categories`, `products` (price as `BIGINT`), demo data.
   **Done when:** migrations run up → down → up.
-- [ ] **3.3 Public reads.** Product list (search, category, pagination), detail, categories.
+- [x] **3.3 Public reads.** Product list (search, category, pagination), detail, categories.
   **Done when:** tests show the documented `meta` shape and that `INACTIVE` products are hidden.
-- [ ] **3.4 Admin writes.** Create, update, set `INACTIVE`.
+- [x] **3.4 Admin writes.** Create, update, set `INACTIVE`.
   **Done when:** tests cover validation, `401`, `403`, and `sku` being immutable.
-- [ ] **3.5 Internal lookup.** `GET /internal/products?ids=`.
+- [x] **3.5 Internal lookup.** `GET /internal/products?ids=`.
   **Done when:** it returns `INACTIVE` products, omits unknown ids, uses one query, and is `404` through the gateway.
 
 **Deliverable:** full Product API through the gateway.
