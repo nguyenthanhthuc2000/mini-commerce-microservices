@@ -12,7 +12,7 @@ A mini e-commerce system built as microservices to practice sagas over RabbitMQ,
 | [docs/database-schema.md](docs/database-schema.md) | Schema per database, constraints, invariants |
 | [docs/api-contracts.md](docs/api-contracts.md) | REST API, request/response conventions, error codes |
 | [docs/event-contracts.md](docs/event-contracts.md) | Events, RabbitMQ topology, retry/DLQ, consumer rules |
-| [docs/roadmap.md](docs/roadmap.md) | 14-day plan, test scenarios, Definition of Done |
+| [docs/roadmap.md](docs/roadmap.md) | 14-day plan split into steps, test scenarios, Definition of Done |
 | [docs/payment-phase.md](docs/payment-phase.md) | Phase 2 design: online payments, refunds, webhooks (planned) |
 | [docs/coding-standards.md](docs/coding-standards.md) | Linting, formatting, scaffolding without losing config |
 | [REVIEW.md](REVIEW.md) | Review checklist |
@@ -57,6 +57,8 @@ mini-commerce-microservices/
 │   ├── postgres/
 │   ├── rabbitmq/             # definitions.json: exchange, queues, retry, DLQ
 │   └── redis/
+├── contracts/
+│   └── events/               # one JSON sample per event version, used by contract tests
 ├── docs/
 ├── secrets/                  # JWT keys, gitignored
 ├── .claude/

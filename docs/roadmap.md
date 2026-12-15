@@ -42,155 +42,220 @@ Duration: 14 days, about 3–4 hours a day.
 
 **Principle:** answering the *consistency*, *concurrency* and *failure* questions well matters more than adding CRUD endpoints.
 
-## 3. Day-by-day plan
+## 3. Step-by-step plan
 
-### Sprint 1 — Backend and event flow (Day 1–7)
+How to use it:
 
-Goal: end-to-end ordering through the API, with RabbitMQ in the main flow.
+- Do the steps in order; each one builds on the previous ones. Step `4.3` is the third step of Day 4.
+- Tick a step only when its **Done when** check has actually been run and passes.
+- Aim for one commit per step. Lint and the tests of the stack you touched must pass.
+- If a day overflows, carry the steps over. Do not skip a check to keep the schedule.
+
+### Sprint 1 — Backend and event flow (Day 1–8)
 
 #### Day 1 — Infrastructure
 
-- [ ] Create the repository following the structure in the [README](../README.md#repository-structure).
-- [ ] `docker-compose.yml`: MySQL 8, PostgreSQL 16, RabbitMQ (management), Redis, Nginx.
-- [ ] Init scripts creating `auth_db`, `product_db`, `order_db`, `inventory_db` and one DB user per service.
-- [ ] `infrastructure/rabbitmq/definitions.json`: exchange, 6 queues, retry/DLQ arguments.
-- [ ] Healthchecks for every infrastructure container.
-- [ ] Nginx: routing, block `/internal/`, `X-Correlation-ID`, `worker_connections 4096`, upstream DNS re-resolution.
-- [ ] Script that generates the JWT key pair into `secrets/jwt/` (gitignored).
-- [ ] `.env.example`.
-- [ ] Install golangci-lint v2 and k6; create `make lint` per [coding-standards.md](coding-standards.md#6-running-everything).
+- [ ] **1.1 Compose skeleton.** `docker-compose.yml` with MySQL 8, PostgreSQL 16, RabbitMQ (management) and Redis; pinned versions, named volumes, healthchecks; `.env.example`.
+  **Done when:** `docker compose up -d` shows every container healthy.
+- [ ] **1.2 Databases.** Init scripts for the four databases with one user each; set PostgreSQL `max_connections` high enough for the pools of every replica.
+  **Done when:** `order_user` can connect to `order_db` and is refused on `inventory_db`; same check for MySQL.
+- [ ] **1.3 RabbitMQ topology.** `definitions.json` with the vhost, users, permissions, the exchange, 6 queues, bindings and retry/DLQ arguments.
+  **Done when:** after `docker compose down -v` and `up`, you can log in to the RabbitMQ UI and see every queue.
+- [ ] **1.4 JWT keys.** `infrastructure/scripts/generate-jwt-keys.sh` writes the key pair to `secrets/jwt/`.
+  **Done when:** both files exist and `git status` does not list them.
+- [ ] **1.5 Gateway.** Nginx ≥ 1.27.3: routing, `/internal/` blocked, `X-Correlation-ID`, upstream DNS re-resolution, JSON error pages.
+  **Done when:** `/internal/products` returns `404`; a path whose upstream is down returns the JSON `SERVICE_UNAVAILABLE` error; an invalid `X-Correlation-ID` is replaced.
+- [ ] **1.6 Tooling.** Install golangci-lint v2 and k6; `Makefile` with `up`, `down`, `logs`, `lint`, `test`. Decide how the debug ports of Order and Inventory work with `--scale` (for example, publish them only in an override file) and update the README.
+  **Done when:** every target runs, skipping services that do not exist yet.
 
-**Deliverable:** `docker compose up` starts all infrastructure; the RabbitMQ UI shows every queue.
+**Deliverable:** one command starts all infrastructure from a clean state.
 
 #### Day 2 — Auth Service (Laravel)
 
-- [ ] Scaffold Laravel per [coding-standards.md §2](coding-standards.md#2-scaffolding-without-losing-config-files); set up Pint and PHPStan/Larastan.
-- [ ] Run Laravel on php-fpm/Octane in Docker.
-- [ ] `users` migration (with `role`).
-- [ ] Register, login, me.
-- [ ] Sign RS256 JWTs (`firebase/php-jwt` or `lcobucci/jwt`) with the claims in [architecture.md §8](architecture.md#8-security).
-- [ ] Seed 1 admin and 100 demo users; `php artisan load-test:tokens` command (local only).
-- [ ] Feature tests.
+- [ ] **2.1 Scaffold.** Laravel per [coding-standards.md §2](coding-standards.md#2-scaffolding-without-losing-config-files), Pint, PHPStan, Dockerfile with php-fpm/Octane, added to compose.
+  **Done when:** `composer lint` passes and `/health` answers inside the Docker network.
+- [ ] **2.2 Error envelope and correlation ID.** One exception renderer, correlation ID middleware, JSON logs.
+  **Done when:** tests show that 400, 401, 404 and 500 all use the envelope.
+- [ ] **2.3 Users and registration.** Migration, model, `POST /api/auth/register`.
+  **Done when:** tests cover success, `EMAIL_TAKEN`, and a client-sent `role` being ignored.
+- [ ] **2.4 Login and JWT.** RS256 signing with the claims in [architecture.md §8](architecture.md#8-security).
+  **Done when:** the token verifies with the public key; unknown email and wrong password return the same response.
+- [ ] **2.5 Current user.** JWT middleware and `GET /api/auth/me`. Auth needs the public key too: mount it and update the infrastructure rule.
+  **Done when:** expired, tampered and wrong-audience tokens all return `401`.
+- [ ] **2.6 Rate limiting.** Login and register, per IP and per email; trust the proxy so the client IP is used, not Nginx's. Add `429` and its error code to `api-contracts.md`.
+  **Done when:** a test hits the limit and gets the `429` envelope.
+- [ ] **2.7 Seed data.** 1 admin, 100 users, `php artisan load-test:tokens`.
+  **Done when:** the command writes 100 valid tokens.
 
-**Deliverable:** logging in returns a JWT that verifies with the public key.
+**Deliverable:** logging in through the gateway returns a JWT that verifies with the public key.
 
 #### Day 3 — Product Service (Laravel)
 
-- [ ] `categories` and `products` migrations (price as `BIGINT`).
-- [ ] Middleware verifying the JWT with the public key; `role = ADMIN` for write endpoints.
-- [ ] CRUD, search, pagination, API Resources, validation.
-- [ ] `GET /internal/products?ids=`.
-- [ ] Demo seed data.
-- [ ] Feature tests.
+- [ ] **3.1 Scaffold.** As 2.1 and 2.2, plus JWT middleware and `role:ADMIN`.
+  **Done when:** a `USER` token gets `403` on an admin route.
+- [ ] **3.2 Schema and seed.** `categories`, `products` (price as `BIGINT`), demo data.
+  **Done when:** migrations run up → down → up.
+- [ ] **3.3 Public reads.** Product list (search, category, pagination), detail, categories.
+  **Done when:** tests show the documented `meta` shape and that `INACTIVE` products are hidden.
+- [ ] **3.4 Admin writes.** Create, update, set `INACTIVE`.
+  **Done when:** tests cover validation, `401`, `403`, and `sku` being immutable.
+- [ ] **3.5 Internal lookup.** `GET /internal/products?ids=`.
+  **Done when:** it returns `INACTIVE` products, omits unknown ids, uses one query, and is `404` through the gateway.
 
-**Deliverable:** full Product API through the gateway; `/internal/` blocked from outside.
+**Deliverable:** full Product API through the gateway.
 
 #### Day 4 — Order Service foundation (Go)
 
-- [ ] Go module, Gin, layout `cmd/api`, `internal/{handler,service,repository,model,middleware,config}`.
-- [ ] pgx pool; migrations for `orders`, `order_items`, `outbox_events`, `processed_events`.
-- [ ] `/health`, `/ready`, structured logging (`slog`), correlation ID middleware.
-- [ ] RS256 JWT middleware.
-- [ ] Product client: batch lookup, 2s total budget including the retry, semaphore, `MaxIdleConnsPerHost`.
-- [ ] `POST /api/orders`: idempotency + price snapshot + insert PENDING + outbox in one transaction. Returns `202`.
-- [ ] `GET /api/orders`, `GET /api/orders/{id}`.
-- [ ] Graceful shutdown of the HTTP server.
+- [ ] **4.1 Skeleton.** Module, layout, config, `slog`, pgx pool, `/health`, `/ready`, HTTP graceful shutdown, Dockerfile, compose with `stop_grace_period`.
+  **Done when:** `/ready` fails while PostgreSQL is stopped and recovers afterwards.
+- [ ] **4.2 Middleware.** Correlation ID, request logging, recovery, RS256 JWT, error mapping.
+  **Done when:** a token from Auth is accepted and a tampered one gets `401`.
+- [ ] **4.3 Migrations.** `orders`, `order_items`, `outbox_events`, `processed_events`.
+  **Done when:** up → down → up works.
+- [ ] **4.4 Product client.** Batch lookup with a 2s total budget, semaphore, at most 1 retry.
+  **Done when:** against a fake server that answers after 5s, the client fails within about 2s.
+- [ ] **4.5 Create order.** Order, items and outbox row in one transaction.
+  **Done when:** integration tests show prices come from Product, and a failure midway leaves no rows.
+- [ ] **4.6 Idempotency.** Lookup and lost insert race, both comparing `request_hash`.
+  **Done when:** 50 concurrent requests with one key create one order; a different body gets `422`.
+- [ ] **4.7 Read orders.** List and detail.
+  **Done when:** another user's order returns `404`.
 
-**Deliverable:** a `PENDING` order can be created; its `order.created` row sits in the outbox.
+**Deliverable:** a `PENDING` order can be created and its `order.created` row sits in the outbox.
 
 #### Day 5 — Inventory Service foundation (Go)
 
-- [ ] Migrations for `stocks` (with `CHECK`), `stock_adjustments`, `inventory_reservations`, `cancelled_orders`, `outbox_events`, `processed_events`.
-- [ ] `GET /api/inventory/stocks`, `POST .../adjustments` (admin).
-- [ ] `Reserve(ctx, tx, orderID, items)` and `Release(ctx, tx, orderID)` per [architecture.md §6.1](architecture.md#61-reservation-algorithm-inventory-ordercreated-handler).
-- [ ] Repository-level concurrency test: 100 goroutines calling `Reserve` on stock = 10 against a real DB (testcontainers or a test DB in compose), build tag `integration`.
+- [ ] **5.1 Skeleton and migrations.** As 4.1 to 4.3, with `stocks`, `stock_adjustments`, `inventory_reservations`, `cancelled_orders`, and the shared tables.
+  **Done when:** up → down → up works.
+- [ ] **5.2 Stock API.** Read stock; admin adjustments with history.
+  **Done when:** tests cover a valid negative `delta`, a result below zero (`409`, no history row), and the adjustments invariant.
+- [ ] **5.3 Reserve.** Per [architecture.md §6.1](architecture.md#61-reservation-algorithm-inventory-ordercreated-handler).
+  **Done when:** 100 goroutines on stock 10 give exactly 10 successes, and a failing second item reserves nothing.
+- [ ] **5.4 Release.** Lock rows in `product_id` order, then release.
+  **Done when:** concurrent reserves and releases over shared products cause no deadlock, and both invariants return 0 rows.
 
-**Deliverable:** `Reserve` never oversells, even when called in parallel.
+**Deliverable:** stock is never oversold, even when called in parallel.
 
-#### Day 6 — RabbitMQ: outbox relay and consumers
+#### Day 6 — Messaging, part 1: from outbox to Inventory
 
-- [ ] AMQP package in each service: connect, reconnect, publisher confirms.
-- [ ] Outbox relay (Order and Inventory): `FOR UPDATE SKIP LOCKED`, batch of 50, per-row backoff (`next_attempt_at`).
-- [ ] Inventory consumer for `order.created` and `order.cancelled`: dedupe, advisory lock, tombstone, outbox write.
-- [ ] Order consumer for `inventory.reserved` / `inventory.reservation_failed`: dedupe, `UPDATE ... WHERE status='PENDING'`.
-- [ ] Manual ACK, error classification (permanent / transient / dependency down), retry via `x-death`, DLQ, pausing the consumer while the DB is down.
+- [ ] **6.1 Contract samples.** One sample file per event in `contracts/events/`, shared by publisher and consumer tests.
+  **Done when:** there is a sample for all four events and each service's structs parse it.
+- [ ] **6.2 AMQP connection.** Connect, reconnect with backoff, publisher confirms, passive topology check.
+  **Done when:** after a RabbitMQ restart the service reconnects by itself and `/ready` recovers.
+- [ ] **6.3 Outbox relay.** Batches, confirms, per-row backoff, in both services.
+  **Done when:** 50 unroutable rows do not block a valid one, and two relays together handle each row without conflicts.
+- [ ] **6.4 Inventory consumer: `order.created`.** Dedupe, advisory lock, tombstone check, reserve, reply event, manual ACK.
+  **Done when:** the same `event_id` sent twice reserves once.
+- [ ] **6.5 Inventory consumer: `order.cancelled`.** Tombstone and release.
+  **Done when:** cancelled-before-created reserves nothing, and both handled in parallel end at the initial stock.
 
-**Deliverable:** a few hundred ms after creation, an order becomes `CONFIRMED` or `REJECTED`.
+**Deliverable:** creating an order through the API makes Inventory reserve stock.
 
-#### Day 7 — Completing the saga and review
+#### Day 7 — Messaging, part 2: reply and error handling
 
-- [ ] `POST /api/orders/{id}/cancel` + `order.cancelled` through the outbox.
-- [ ] PENDING timeout job (2 minutes) + `order.cancelled`.
-- [ ] Manual testing with Postman/HTTP files: success, insufficient stock, cancel, Product down, Inventory down.
-- [ ] Check DB invariants ([database-schema.md §4](database-schema.md#4-inventory-service--postgresql-inventory_db)).
-- [ ] Fix bugs; update docs where they drifted.
+- [ ] **7.1 Order consumer.** `inventory.reserved` and `inventory.reservation_failed`, conditional updates.
+  **Done when:** a late `inventory.reserved` does not change a `CANCELLED` order.
+- [ ] **7.2 Retry and DLQ.** Error classification, `x-death` count, DLQ publishing.
+  **Done when:** a transient error succeeds on retry, a lasting one reaches the DLQ after 3 retries, and bad JSON goes there immediately.
+- [ ] **7.3 Pause while the DB is down.**
+  **Done when:** with the Inventory DB stopped for 1 minute, the DLQ stays empty and every message is handled afterwards.
+- [ ] **7.4 Graceful shutdown.** Consumers and relay stop in the documented order.
+  **Done when:** `SIGTERM` during handling finishes the message and exits within 20s.
 
-**Deliverable:** stable backend MVP with create, confirm, reject, and cancel flows.
+**Deliverable:** shortly after creation, an order becomes `CONFIRMED` or `REJECTED`.
 
-### Sprint 2 — Frontend, reliability and testing (Day 8–14)
+#### Day 8 — Completing the saga
 
-#### Day 8 — React foundation
+- [ ] **8.1 Cancel an order.** Endpoint and `order.cancelled` in one transaction.
+  **Done when:** cancelling a `CONFIRMED` order returns its stock, and cancelling twice returns `200`.
+- [ ] **8.2 PENDING timeout.** Job every 30s, plus `order.cancelled`.
+  **Done when:** with Inventory stopped, the order becomes `REJECTED (TIMEOUT)`; after Inventory starts, no stock stays reserved.
+- [ ] **8.3 Cleanup job.** Outbox and `processed_events` older than 7 days, both services.
+  **Done when:** a test shows unpublished rows are never deleted.
+- [ ] **8.4 Manual walkthrough.** HTTP file covering success, insufficient stock, cancel, Product down, Inventory down.
+  **Done when:** each result matches [architecture.md §10](architecture.md#10-failure-scenarios) and the invariants hold.
+- [ ] **8.5 CI.** Lint and tests as a separate job per service, Go with `-race -tags=integration`.
+  **Done when:** a push runs the jobs, and a deliberately broken event field makes one fail.
 
-- [ ] Scaffold Vite + React + TypeScript per [coding-standards.md §2](coding-standards.md#2-scaffolding-without-losing-config-files), install ESLint/Prettier; Tailwind or MUI.
-- [ ] Axios instance: attach token, handle `401`, normalize errors from the envelope.
-- [ ] TanStack Query, Zustand.
-- [ ] Login / Register, auth state, protected routes.
+**Deliverable:** stable backend MVP with create, confirm, reject and cancel.
 
-**Deliverable:** logging in works from the UI.
+### Sprint 2 — Frontend, reliability and demo (Day 9–14)
 
-#### Day 9 — Products and cart
+#### Day 9 — Frontend: login, products, cart
 
-- [ ] Product list: search, pagination, stock display (`/api/inventory/stocks`).
-- [ ] Product detail.
-- [ ] Cart (Zustand, persisted): add, remove, change quantity, total.
+Keep the styling simple; the learning goals are in the backend.
 
-**Deliverable:** browsing products and managing the cart.
+- [ ] **9.1 Scaffold.** Vite + React + TypeScript per [coding-standards.md §2](coding-standards.md#2-scaffolding-without-losing-config-files), ESLint, Prettier, Vitest with a `test` script, TanStack Query, Zustand.
+  **Done when:** lint, typecheck, format check and tests all pass.
+- [ ] **9.2 HTTP client and auth.** Axios instance, error envelope, login, register, protected routes. A `401` from the login request itself shows an error instead of redirecting.
+  **Done when:** login works through the gateway and a wrong password shows a message.
+- [ ] **9.3 Products.** List with search, pagination and stock; detail page.
+  **Done when:** loading, error and empty states all render.
+- [ ] **9.4 Cart.** Add, remove, change quantity, total; persisted.
+  **Done when:** cart tests pass and the cart survives a reload.
 
-#### Day 10 — Checkout and orders
+**Deliverable:** a logged-in user can fill a cart.
 
-- [ ] Checkout: generate one `Idempotency-Key` per checkout attempt (kept on resubmit or retry).
-- [ ] Waiting screen: poll `GET /api/orders/{id}` with `refetchInterval`, stop when no longer `PENDING` or after 30s.
-- [ ] Show `CONFIRMED` / `REJECTED` with the reason.
-- [ ] Order history, order detail, cancel button.
-- [ ] Loading and error states.
+#### Day 10 — Frontend: checkout and orders
 
-**Deliverable:** a complete purchase through the UI.
+- [ ] **10.1 Checkout.** One `Idempotency-Key` per checkout attempt, kept on retry.
+  **Done when:** a double click creates one order.
+- [ ] **10.2 Waiting screen.** Poll every second, stop on a final status or after 30s.
+  **Done when:** tests cover `CONFIRMED`, `REJECTED` with its reason, and the 30s stop.
+- [ ] **10.3 Orders.** History, detail, cancel button.
+  **Done when:** cancelling updates the page and `REJECTED` orders offer no cancel button.
 
-#### Day 11 — Messaging reliability
+**Deliverable:** a complete cash-on-delivery purchase through the UI.
 
-- [ ] Duplicate messages: republish the same `event_id` → handled once.
-- [ ] Out of order: `order.cancelled` before `order.created` → no reservation.
-- [ ] Transient errors: make a statement time out → message goes through retry, then succeeds or lands in the DLQ.
-- [ ] Stop the Inventory DB for 1 minute → the consumer pauses, the DLQ stays empty, and everything is processed afterwards, cancellations included.
-- [ ] Malformed message → DLQ immediately.
-- [ ] Restart RabbitMQ mid-run: services reconnect, the outbox catches up.
+#### Day 11 — Failure tests on the full stack
 
-**Deliverable:** messaging survives duplicates, reordering, and broker restarts.
+Days 6–8 tested each mechanism alone. These steps test the running system.
 
-#### Day 12 — Advanced Go and load
+- [ ] **11.1 End-to-end suite.** `make test-integration`: success, insufficient stock, cancel, duplicate request.
+  **Done when:** it passes twice in a row without cleaning the databases.
+- [ ] **11.2 Duplicates and ordering.** Republish an event; deliver `order.cancelled` first.
+  **Done when:** stock and order status stay correct.
+- [ ] **11.3 RabbitMQ restart** while orders are being created.
+  **Done when:** requests still return `202` and no order stays `PENDING`.
+- [ ] **11.4 Service outages.** Stop Product, then Inventory, then each database.
+  **Done when:** each behaves as in [architecture.md §10](architecture.md#10-failure-scenarios).
 
-- [ ] Graceful shutdown for consumers and the outbox relay.
-- [ ] Context cancellation through HTTP → service → repository.
-- [ ] Tune pgx pools, prefetch, Nginx, php-fpm.
-- [ ] Redeploy `order-service` and `inventory-service` one at a time under load ([architecture.md §11](architecture.md#11-deploying-one-service)): no lost orders, no lasting `502`.
-- [ ] Run the **last item** scenario (section 5.1) and its variants.
-- [ ] `docker compose up --scale inventory-service=3 --scale order-service=2` and run again.
+**Deliverable:** messaging survives duplicates, reordering and restarts.
+
+#### Day 12 — Load, scaling, deployment
+
+- [ ] **12.1 Last item.** Script and `make test-last-item` (section 5.1).
+  **Done when:** every expectation in 5.1 is met, twice in a row.
+- [ ] **12.2 Tuning.** Connection pools, prefetch, Nginx, php-fpm; record the numbers before and after.
+  **Done when:** each change is backed by a measurement.
+- [ ] **12.3 Scaling.** `docker compose up -d --scale inventory-service=3 --scale order-service=2`.
+  **Done when:** 12.1 gives the same result.
+- [ ] **12.4 Variants.** Section 5.2.
+  **Done when:** every row of the table passes.
+- [ ] **12.5 Deploy under load.** Redeploy `order-service`, then `inventory-service` ([architecture.md §11](architecture.md#11-deploying-one-service)).
+  **Done when:** no order is lost and there are no lasting `502` responses.
 
 **Deliverable:** 1000 concurrent orders, no overselling, consistent data.
 
-#### Day 13 — Integration tests and observability
+#### Day 13 — Observability and documentation
 
-- [ ] End-to-end integration tests runnable with one command (`make test-integration`).
-- [ ] JSON logs with `correlation_id` in every service; trace one order from HTTP to both consumers.
-- [ ] README: how to run, how to test, architecture diagram.
+- [ ] **13.1 Trace one order.** `correlation_id` in the logs of every service.
+  **Done when:** one `grep` shows the path from HTTP through both consumers.
+- [ ] **13.2 See the backlog.** A `make status` target printing queue sizes, DLQ sizes and unpublished outbox rows.
+  **Done when:** it shows messages piling up while Inventory is stopped.
+- [ ] **13.3 README.** How to run, test and debug.
+  **Done when:** every command in it has been run as written.
+- [ ] **13.4 Catch up** on unfinished steps. Only if none are left: Redis cache or circuit breaker.
 
-**Deliverable:** the system can be debugged and tested.
+**Deliverable:** the system can be debugged and tested by someone else.
 
 #### Day 14 — Demo
 
-- [ ] Build images and run everything from a clean machine.
-- [ ] Demo: login, purchase, insufficient stock, cancel, service downtime, last item.
-- [ ] Finish the docs and record a demo video.
+- [ ] **14.1 Clean run.** Fresh clone, `docker compose down -v`, build, start.
+  **Done when:** the README alone is enough to get it running.
+- [ ] **14.2 Definition of Done.** Go through section 6 and `REVIEW.md`.
+  **Done when:** every item is ticked, or listed as a known gap.
+- [ ] **14.3 Demo and video.** Purchase, insufficient stock, cancel, service outage, last item.
 
 **Deliverable:** a complete, presentable project.
 
@@ -201,16 +266,16 @@ Goal: end-to-end ordering through the API, with RabbitMQ in the main flow.
 | 1 | Monolith vs microservices, DDD, bounded contexts, Docker networking |
 | 2 | Authentication, JWT, asymmetric signatures (RS256) |
 | 3 | RESTful APIs, API contracts, pagination |
-| 4 | Go project structure, DI, interfaces, HTTP idempotency |
-| 5 | SQL transactions, row locking, isolation levels, advisory locks |
-| 6 | AMQP, exchanges/queues/bindings, publisher confirms, Transactional Outbox |
-| 7 | Choreographed saga, compensation, state machines |
-| 8 | React architecture, server state vs client state |
-| 9 | State management, persistence |
+| 4 | Go project structure, DI, interfaces, context, HTTP idempotency |
+| 5 | SQL transactions, row locking, isolation levels, advisory locks, race conditions |
+| 6 | AMQP, exchanges/queues/bindings, publisher confirms, Transactional Outbox, contract tests |
+| 7 | At-least-once delivery, retry, DLQ, graceful shutdown |
+| 8 | Choreographed saga, compensation, state machines, CI |
+| 9 | React architecture, server state vs client state, persistence |
 | 10 | Async UX, polling, client-side idempotency |
-| 11 | At-least-once delivery, retry, DLQ, message ordering |
-| 12 | Goroutines, race conditions, context, graceful shutdown, connection pools |
-| 13 | Observability, correlation IDs, integration testing |
+| 11 | Failure testing, message ordering, eventual consistency |
+| 12 | Load testing, connection pools, horizontal scaling, independent deployment |
+| 13 | Observability, correlation IDs |
 | 14 | System design, deployment |
 
 ## 5. Required test scenarios
@@ -333,6 +398,9 @@ Wrap all of this in `make test-last-item`.
 - [ ] `Idempotency-Key` never creates duplicate orders.
 - [ ] A failing dependency produces a proper response within 2s, never a hang.
 - [ ] A RabbitMQ restart loses no orders.
+- [ ] The last-item result is the same with 3 Inventory and 2 Order replicas.
+- [ ] One `correlation_id` traces an order from HTTP through both consumers.
+- [ ] CI runs lint and tests per service, event contract tests included.
 - [ ] Unit tests, integration tests, load tests and a README exist.
 
 ## 7. Phase 2 — Payment

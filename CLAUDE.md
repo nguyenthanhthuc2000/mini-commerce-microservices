@@ -11,7 +11,7 @@ Mini Commerce: a microservices learning project. Order and Inventory talk to eac
 | Endpoints, error codes, headers | `docs/api-contracts.md` |
 | Events, queues, retry, DLQ | `docs/event-contracts.md` |
 | Lint, formatting, scaffolding | `docs/coding-standards.md` |
-| Current day, scope | `docs/roadmap.md` |
+| Current step, scope | `docs/roadmap.md` |
 | Payment (Phase 2, planned; do not implement before it starts) | `docs/payment-phase.md` |
 
 The docs are the contract. Changing an API, event, schema or flow means **updating the docs in the same change**. If code and docs disagree and it is unclear which is right, ask instead of picking one.

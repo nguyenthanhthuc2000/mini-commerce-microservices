@@ -184,3 +184,4 @@ DLQ messages need a human, so log every one at `ERROR` with `event_type` and `or
 - Adding an (optional) field does **not** bump the version; consumers must ignore unknown fields.
 - Renaming, removing, retyping, or changing the meaning of a field → bump `version`. The publisher emits v1 and v2 side by side during the transition.
 - A consumer receiving an unsupported `version` → DLQ.
+- Each event version has one sample in `contracts/events/<event_type>.v<version>.json`. The publisher's tests check that they produce that shape and the consumer's tests parse the same file, so an incompatible change fails a test in one of the services.

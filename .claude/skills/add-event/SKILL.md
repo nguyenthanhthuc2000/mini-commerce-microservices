@@ -13,6 +13,7 @@ Read `docs/event-contracts.md` and `docs/architecture.md` §4.2 and §6.
 
 - New event: add an entry to `docs/event-contracts.md` §2 (routing key, publisher, consumer, `data`, JSON example, version 1) and a row to the table in `docs/architecture.md` §4.2.
 - Changing an existing event: follow §5 Versioning. Adding an optional field → keep the version. Incompatible change → `version + 1`, and the publisher emits both versions during the transition.
+- Add or update the sample in `contracts/events/` and use it in the publisher and consumer tests.
 - Ask the user if any of these is unclear: who publishes, who consumes, what happens when the event is duplicated or arrives out of order.
 
 ## 2. Topology
