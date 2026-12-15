@@ -16,7 +16,7 @@ paths:
 - Only the gateway (80), RabbitMQ management (15672), and RabbitMQ AMQP and Redis on `127.0.0.1` are published. Debug ports of application services (8001–8004) belong in `docker-compose.debug.yml` only, so the main file can be scaled. Databases are published for local debugging only and bound to `127.0.0.1`.
 - Named volumes for MySQL, PostgreSQL, RabbitMQ data. `docker compose down -v` must give a clean slate.
 - RabbitMQ loads `infrastructure/rabbitmq/definitions.json` (topology only) via `load_definitions` in `rabbitmq.conf`. The user comes from `.env`: RabbitMQ ignores `RABBITMQ_DEFAULT_USER` when definitions are loaded, so `entrypoint.sh` writes it into a second definitions file. Never commit a user or password.
-- `secrets/jwt/` is mounted read-only: private key only into `auth-service`, public key into the other services.
+- `secrets/jwt/` is mounted read-only: private key only into `auth-service`, public key into every service (Auth verifies tokens too, for `/api/auth/me`).
 - `stop_grace_period: 30s` on the Go services: their graceful shutdown takes up to 20s and Docker's default is 10s.
 - Every service must be deployable alone (`docker compose up -d --build --no-deps <service>`); follow the step order in `docs/architecture.md` §11.
 - Services must scale horizontally (`--scale inventory-service=3`): no fixed `container_name`, no host port on scaled services.
