@@ -283,7 +283,7 @@ There are no REST endpoints for reserve/release: those happen through events onl
 
 Uses a `delta` (add/subtract) instead of an absolute value, so it never overwrites in-flight reservations. Creates the stock row if missing. A negative result → `409 STOCK_WOULD_BE_NEGATIVE`.
 
-`delta` is a non-zero integer; `reason` is required (1–255 characters). Each adjustment is stored in `stock_adjustments` with the admin's user id, in the same transaction as the stock change.
+`delta` is a non-zero integer between -1,000,000 and 1,000,000; `reason` is required (1–255 characters). Each adjustment is stored in `stock_adjustments` with the admin's user id, in the same transaction as the stock change.
 
 ```json
 { "delta": 50, "reason": "Initial stock intake" }

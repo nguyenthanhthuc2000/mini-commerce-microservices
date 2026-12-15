@@ -125,13 +125,13 @@ How to use it:
 
 #### Day 5 — Inventory Service foundation (Go)
 
-- [ ] **5.1 Skeleton and migrations.** As 4.1 to 4.3, with `stocks`, `stock_adjustments`, `inventory_reservations`, `cancelled_orders`, and the shared tables.
+- [x] **5.1 Skeleton and migrations.** As 4.1 to 4.3, with `stocks`, `stock_adjustments`, `inventory_reservations`, `cancelled_orders`, and the shared tables.
   **Done when:** up → down → up works.
-- [ ] **5.2 Stock API.** Read stock; admin adjustments with history.
+- [x] **5.2 Stock API.** Read stock; admin adjustments with history.
   **Done when:** tests cover a valid negative `delta`, a result below zero (`409`, no history row), and the adjustments invariant.
-- [ ] **5.3 Reserve.** Per [architecture.md §6.1](architecture.md#61-reservation-algorithm-inventory-ordercreated-handler).
+- [x] **5.3 Reserve.** Per [architecture.md §6.1](architecture.md#61-reservation-algorithm-inventory-ordercreated-handler).
   **Done when:** 100 goroutines on stock 10 give exactly 10 successes, and a failing second item reserves nothing.
-- [ ] **5.4 Release.** Lock rows in `product_id` order, then release.
+- [x] **5.4 Release.** Lock rows in `product_id` order, then release.
   **Done when:** concurrent reserves and releases over shared products cause no deadlock, and both invariants return 0 rows.
 
 **Deliverable:** stock is never oversold, even when called in parallel.
