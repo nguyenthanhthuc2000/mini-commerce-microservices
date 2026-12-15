@@ -141,7 +141,7 @@ flowchart LR
     EX[commerce.events] -->|binding| Q[inventory.order-events]
     Q -->|nack requeue=false<br/>DLX '' → .retry| R[inventory.order-events.retry<br/>TTL 5s]
     R -->|TTL expires<br/>DLX '' → main queue| Q
-    Q -.->|consumer publishes directly<br/>after 3 attempts or a permanent error| D[inventory.order-events.dlq]
+    Q -.->|consumer publishes directly<br/>after 3 retries or a permanent error| D[inventory.order-events.dlq]
 ```
 
 Arguments:
@@ -164,16 +164,20 @@ Arguments:
 | Kind | Examples | Handling |
 |---|---|---|
 | Success / already handled / stale event | Committed; `event_id` already present; order no longer `PENDING` | `ack` |
-| Transient | DB timeout, lost connection, deadlock | If `x-death` (queue = X, reason = rejected) < 3 → `nack(requeue=false)` to retry; otherwise publish to `X.dlq` then `ack` |
+| Dependency down | DB unreachable (connection refused or lost, server shutting down) | **Pause the consumer** (see below); uses no retry |
+| Transient | Statement timeout, deadlock | If `x-death` (queue = X, reason = rejected) < 3 → `nack(requeue=false)` to retry; otherwise publish to `X.dlq` then `ack` |
 | Permanent | Bad JSON, missing field, unsupported `version` | Publish to `X.dlq` then `ack` |
 
+- Retries: 3, so a message is handled at most 4 times before the DLQ.
 - Never `nack(requeue=true)`: a failing message would loop forever and block the queue.
+- **Pausing:** when the DB is unreachable, close the consumer channel without acknowledging, ping the DB with backoff (max ~30s), and subscribe again once it answers. RabbitMQ puts the unacknowledged messages back in the queue. Retries only cover about 15 seconds, so without pausing, a one-minute DB outage would send every message to the DLQ, and an `order.cancelled` stuck there keeps its stock reserved.
+- When publishing to the DLQ, drop the `x-death` header so that a replayed message gets its full set of retries.
 - Connection: reconnect connection and channel automatically when closed (`amqp091-go` does not). A consumer reports `/ready` only once subscribed.
 - Graceful shutdown: stop receiving (`Cancel` the consumer), finish in-flight messages, then close the channel.
 
 ### 4.1. Handling the DLQ
 
-DLQ messages need a human. Once the cause is fixed, move them back to the main queue from the RabbitMQ Management UI (Shovel / Move messages). If an order is stuck because its message is in the DLQ, the PENDING timeout job moves it to `REJECTED` after 2 minutes.
+DLQ messages need a human, so log every one at `ERROR` with `event_type` and `order_id`. Replay `order.cancelled` first: nothing else releases its stock. Once the cause is fixed, move them back to the main queue from the RabbitMQ Management UI (Shovel / Move messages). If an order is stuck because its message is in the DLQ, the PENDING timeout job moves it to `REJECTED` after 2 minutes.
 
 ## 5. Versioning
 

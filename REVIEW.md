@@ -27,21 +27,21 @@ Every comment states a concrete scenario that leads to the bug (input / event or
 ### Consumers
 
 - [ ] Dedupe via `processed_events` in the same transaction as the change.
-- [ ] ACK after commit; transient errors → retry; permanent errors → DLQ; never `requeue=true`.
+- [ ] ACK after commit; transient errors → retry; DB unreachable → consumer pauses; permanent errors → DLQ; never `requeue=true`.
 - [ ] Handler stays correct when: a message arrives twice; `order.cancelled` arrives before `order.created`; two messages for the same order are handled in parallel.
 - [ ] Status transitions are conditional: `WHERE status = ...`.
 
 ### Inventory and concurrency
 
 - [ ] Reservation uses `UPDATE ... WHERE available_quantity >= n` and checks `RowsAffected`; never SELECT-then-UPDATE.
-- [ ] Multiple products: ascending `product_id` order, all or nothing.
+- [ ] Multiple products: ascending `product_id` order for both reserve and release; reserving is all or nothing.
 - [ ] The advisory lock on `order_id` is still at the start of the handler.
 - [ ] No `CHECK` constraint removed to "fix" a failing test.
 
 ### API and idempotency
 
 - [ ] Responses and error codes match `docs/api-contracts.md`.
-- [ ] `POST /api/orders`: same key + same body → existing order; different body → `422`; two concurrent requests never create two orders.
+- [ ] `POST /api/orders`: same key + same body → existing order; different body → `422`, also when the insert race is lost; two concurrent requests never create two orders.
 - [ ] Prices come from Product Service, never from the request.
 - [ ] Another user's order returns `404`, not `403`.
 

@@ -132,8 +132,11 @@ cd services/order-service
 golangci-lint run ./...
 golangci-lint fmt ./...
 go vet ./...
-go test -race ./...
+go test -race ./...                      # unit tests only, fast
+go test -race -tags=integration ./...    # also repository/consumer tests, needs Docker
 ```
+
+Concurrency and duplicate-delivery tests carry the `integration` build tag, so plain `go test ./...` **silently skips them**. Run the second command before reporting work as done and in CI.
 
 Module path: `github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/<service>`; it must match `goimports.local-prefixes` in `.golangci.yml`.
 
@@ -151,7 +154,7 @@ Module path: `github.com/nguyenthanhthuc2000/mini-commerce-microservices/service
 | `sloglint` | Dynamic messages, non-snake_case keys | Searchable logs |
 | `errorlint` | `err == ErrX`, `%v` when wrapping | Classify transient/permanent errors with `errors.Is/As` |
 
-`go test -race` is mandatory in CI, not optional.
+`go test -race -tags=integration` is mandatory in CI, not optional.
 
 ## 6. Running everything
 

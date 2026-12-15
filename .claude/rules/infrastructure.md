@@ -17,6 +17,8 @@ paths:
 - Named volumes for MySQL, PostgreSQL, RabbitMQ data. `docker compose down -v` must give a clean slate.
 - RabbitMQ loads `infrastructure/rabbitmq/definitions.json` via `load_definitions` in `rabbitmq.conf`.
 - `secrets/jwt/` is mounted read-only: private key only into `auth-service`, public key into the other services.
+- `stop_grace_period: 30s` on the Go services: their graceful shutdown takes up to 20s and Docker's default is 10s.
+- Every service must be deployable alone (`docker compose up -d --build --no-deps <service>`); follow the step order in `docs/architecture.md` §11.
 - Services must scale horizontally (`--scale inventory-service=3`): no fixed `container_name`, no host port on scaled services.
 
 ## Images
@@ -33,4 +35,4 @@ paths:
 
 ## Makefile
 
-Targets stay thin wrappers: `up`, `down`, `logs`, `lint`, `test`, `test-integration`, `test-last-item`, `migrate`, `seed`. Each target prints what it runs and fails on the first error.
+Targets stay thin wrappers: `up`, `down`, `logs`, `lint`, `test`, `test-integration`, `test-last-item`, `migrate`, `seed`. `test` runs the Go suites with `-race -tags=integration`; `test-integration` is the end-to-end suite. Each target prints what it runs and fails on the first error.

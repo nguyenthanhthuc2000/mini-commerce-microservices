@@ -36,5 +36,5 @@ Each DB user is granted privileges on its own database only (init scripts in `in
 - Always check `CommandTag.RowsAffected()` on conditional updates and turn 0 into a meaningful domain result.
 - Map constraint violations by SQLSTATE (`23505` unique, `23514` check) via `pgconn.PgError` into domain errors.
 - `rows.Close()` deferred and `rows.Err()` checked (lint enforces); prefer `pgx.CollectRows` with `pgx.RowToStructByName`.
-- Use `SELECT ... FOR UPDATE SKIP LOCKED` only for work queues (outbox, expiry). For stock, use conditional `UPDATE`.
+- Use `SELECT ... FOR UPDATE SKIP LOCKED` only for work queues (outbox, expiry). For stock, reserve with a conditional `UPDATE`; releasing first locks rows with `ORDER BY product_id FOR UPDATE`.
 - Pool: `max_conns` 20–30 per service; total across replicas must stay below Postgres `max_connections`.

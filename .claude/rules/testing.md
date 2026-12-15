@@ -24,7 +24,7 @@ Scenarios that must exist: `docs/roadmap.md` §5. Use `/verify-consistency` to r
 ## Rules
 
 - Anything involving SQL, locking, transactions, or AMQP is tested against the real engine. Never mock the database or the broker in those tests.
-- Go tests always run with `-race`.
+- Go tests always run with `-race`. Before reporting done, also use `-tags=integration`; without it the repository and consumer tests are silently skipped.
 - Concurrency tests start all goroutines behind a barrier (`sync.WaitGroup` + closed channel) so they truly overlap, then assert with SQL (counts, invariant query), not only with returned errors.
 - Each test owns its data: unique ids per test, truncate or use a fresh schema; tests can run in parallel and in any order.
 - Async assertions poll with a deadline (e.g. `require.Eventually` / helper with 10s timeout); never `time.Sleep` a fixed amount and hope.

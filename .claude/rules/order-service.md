@@ -11,6 +11,7 @@ Owns: `orders`, `order_items`, `outbox_events`, `processed_events` in `order_db`
 
 - Accept orders (`202`), snapshot prices from Product, track order status.
 - Publish `order.created`, `order.cancelled`. Consume `inventory.reserved`, `inventory.reservation_failed`.
+- Every order is cash on delivery: `inventory.reserved` → `CONFIRMED` directly. Do not add payment fields or statuses before Phase 2 (`docs/payment-phase.md`).
 - Never decide stock availability. Never call Inventory over HTTP.
 
 ## Creating an order (`POST /api/orders`)
@@ -18,8 +19,8 @@ Owns: `orders`, `order_items`, `outbox_events`, `processed_events` in `order_db`
 1. Validate the body (1–20 items, quantity 1–100, no duplicate `product_id`) and `Idempotency-Key` (8–100 chars).
 2. Compute `request_hash` = sha256 of the normalized body (items sorted by `product_id`).
 3. Look up `(user_id, idempotency_key)`. Found → same hash: return it with `202`; different hash: `422 IDEMPOTENCY_KEY_REUSED`. Do this **before** calling Product.
-4. Call `GET /internal/products?ids=` (2s timeout, semaphore). Missing id → `422 PRODUCT_NOT_FOUND`; `INACTIVE` → `422 PRODUCT_INACTIVE`; timeout/5xx → `503 PRODUCT_SERVICE_UNAVAILABLE`.
-5. One transaction: insert order (`PENDING`, `order_code` from `order_code_seq`) with `ON CONFLICT (user_id, idempotency_key) DO NOTHING`; if 0 rows, roll back and return the existing order (concurrent duplicate). Insert items and the `order.created` outbox row.
+4. Call `GET /internal/products?ids=` (one 2s budget for semaphore wait, attempts and backoff; at most 1 retry, never after a timeout). Missing id → `422 PRODUCT_NOT_FOUND`; `INACTIVE` → `422 PRODUCT_INACTIVE`; timeout/5xx → `503 PRODUCT_SERVICE_UNAVAILABLE`.
+5. One transaction: insert order (`PENDING`, `order_code` from `order_code_seq`) with `ON CONFLICT (user_id, idempotency_key) DO NOTHING`; if 0 rows, roll back, read the existing order (concurrent duplicate) and compare `request_hash` as in step 3: same → `202`, different → `422`. Insert items and the `order.created` outbox row.
 6. Return `202` with `Location`.
 
 Prices and names always come from step 4, never from the request.

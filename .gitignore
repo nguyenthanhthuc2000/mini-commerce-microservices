@@ -1,0 +1,26 @@
+# Secrets
+/secrets/
+*.pem
+.env
+.env.*
+!.env.example
+
+# Load test tokens are real JWTs
+/tests/load/tokens.json
+
+# Dependencies and build output
+node_modules/
+vendor/
+dist/
+coverage/
+*.tsbuildinfo
+services/order-service/bin/
+services/inventory-service/bin/
+*.test
+*.out
+
+# Editors, OS, local Claude Code settings
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json

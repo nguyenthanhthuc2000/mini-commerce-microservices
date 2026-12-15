@@ -8,11 +8,12 @@ A mini e-commerce system built as microservices to practice sagas over RabbitMQ,
 
 | File | Contents |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | Components, business flows, correctness mechanisms, security, failure scenarios |
+| [docs/architecture.md](docs/architecture.md) | Components, business flows, correctness mechanisms, security, failure scenarios, deploying one service |
 | [docs/database-schema.md](docs/database-schema.md) | Schema per database, constraints, invariants |
 | [docs/api-contracts.md](docs/api-contracts.md) | REST API, request/response conventions, error codes |
 | [docs/event-contracts.md](docs/event-contracts.md) | Events, RabbitMQ topology, retry/DLQ, consumer rules |
 | [docs/roadmap.md](docs/roadmap.md) | 14-day plan, test scenarios, Definition of Done |
+| [docs/payment-phase.md](docs/payment-phase.md) | Phase 2 design: online payments, refunds, webhooks (planned) |
 | [docs/coding-standards.md](docs/coding-standards.md) | Linting, formatting, scaffolding without losing config |
 | [REVIEW.md](REVIEW.md) | Review checklist |
 | [CLAUDE.md](CLAUDE.md) | Rules for Claude Code; per-component rules in `.claude/rules/`, skills in `.claude/skills/` |
@@ -35,7 +36,7 @@ Placing an order is asynchronous:
 
 1. `POST /api/orders` fetches prices from Product, stores a `PENDING` order plus an `order.created` event in the outbox, and returns `202`.
 2. Inventory consumes `order.created`, reserves stock in one transaction, and emits `inventory.reserved` or `inventory.reservation_failed`.
-3. Order consumes the result and moves to `CONFIRMED` or `REJECTED`. The frontend polls for the status.
+3. Order consumes the result and moves to `CONFIRMED` or `REJECTED`. The frontend polls for the status. Orders are cash on delivery, so there is no payment step.
 
 Details in [docs/architecture.md](docs/architecture.md#5-business-flows).
 

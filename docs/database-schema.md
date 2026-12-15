@@ -108,6 +108,18 @@ CREATE TABLE stocks (
         CHECK (available_quantity >= 0 AND reserved_quantity >= 0)
 );
 
+-- Append-only history of stock intake and corrections. Never UPDATE or DELETE rows; fix mistakes with a new row.
+CREATE TABLE stock_adjustments (
+    id         UUID PRIMARY KEY,
+    product_id BIGINT       NOT NULL REFERENCES stocks(product_id),
+    delta      INTEGER      NOT NULL CHECK (delta <> 0),
+    reason     VARCHAR(255) NOT NULL,
+    created_by BIGINT       NOT NULL,                  -- logical ref → auth (admin user id)
+    created_at TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_stock_adjustments_product ON stock_adjustments (product_id, created_at);
+
 CREATE TABLE inventory_reservations (
     id         UUID PRIMARY KEY,
     order_id   UUID        NOT NULL,                   -- logical ref → order
@@ -130,7 +142,7 @@ CREATE TABLE cancelled_orders (
 
 `CHECK (available_quantity >= 0)` is the last line of defense: if the reservation code has a bug, the transaction fails instead of overselling.
 
-Invariant that must always hold (used in integration tests):
+Invariants that must always hold (used in integration tests):
 
 ```sql
 -- reserved_quantity on stocks = sum of RESERVED reservations
@@ -141,7 +153,36 @@ LEFT JOIN inventory_reservations r
 GROUP BY s.product_id, s.reserved_quantity
 HAVING s.reserved_quantity <> COALESCE(SUM(r.quantity), 0);
 -- Expected: 0 rows
+
+-- available + reserved = sum of all adjustments (reserving and releasing only move stock between the two)
+SELECT s.product_id
+FROM stocks s
+LEFT JOIN stock_adjustments a ON a.product_id = s.product_id
+GROUP BY s.product_id, s.available_quantity, s.reserved_quantity
+HAVING s.available_quantity + s.reserved_quantity <> COALESCE(SUM(a.delta), 0);
+-- Expected: 0 rows
 ```
+
+The second invariant requires every stock change from outside the order flow, seed data included, to write a `stock_adjustments` row.
+
+### Adjusting stock
+
+In one transaction:
+
+```sql
+INSERT INTO stocks (product_id) VALUES ($1) ON CONFLICT (product_id) DO NOTHING;
+
+UPDATE stocks
+SET available_quantity = available_quantity + $2, updated_at = now()
+WHERE product_id = $1 AND available_quantity + $2 >= 0
+RETURNING available_quantity, reserved_quantity;
+-- 0 rows → roll back, 409
+
+INSERT INTO stock_adjustments (id, product_id, delta, reason, created_by)
+VALUES ($3, $1, $2, $4, $5);
+```
+
+Do not merge the first two into `INSERT ... VALUES ($1, $2) ON CONFLICT DO UPDATE`: PostgreSQL checks `CHECK` constraints on the proposed row first, so every negative `delta` would fail even with enough stock.
 
 ### Reserving one product
 
@@ -159,7 +200,15 @@ Several products: run in one transaction, in ascending `product_id` order. The f
 
 ### Releasing
 
+Lock the stock rows in ascending `product_id` order first, then release, in the same transaction:
+
 ```sql
+SELECT product_id FROM stocks
+WHERE product_id IN (SELECT product_id FROM inventory_reservations
+                     WHERE order_id = $1 AND status = 'RESERVED')
+ORDER BY product_id
+FOR UPDATE;
+
 WITH released AS (
     UPDATE inventory_reservations
     SET status = 'RELEASED', updated_at = now()
@@ -174,19 +223,22 @@ FROM released r
 WHERE s.product_id = r.product_id;
 ```
 
+The second statement alone updates stocks in no guaranteed order, so it could deadlock with another order reserving the same products.
+
 ## 5. Shared pattern tables (in both `order_db` and `inventory_db`)
 
 ```sql
 CREATE TABLE outbox_events (
-    id             UUID PRIMARY KEY,                   -- = event_id in the envelope
-    aggregate_id   UUID         NOT NULL,              -- order_id
-    routing_key    VARCHAR(100) NOT NULL,              -- order.created, inventory.reserved, ...
-    payload        JSONB        NOT NULL,              -- the full envelope
-    correlation_id VARCHAR(64),
-    created_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    published_at   TIMESTAMPTZ,
-    attempts       INTEGER      NOT NULL DEFAULT 0,
-    last_error     TEXT
+    id              UUID PRIMARY KEY,                  -- = event_id in the envelope
+    aggregate_id    UUID         NOT NULL,              -- order_id
+    routing_key     VARCHAR(100) NOT NULL,              -- order.created, inventory.reserved, ...
+    payload         JSONB        NOT NULL,              -- the full envelope
+    correlation_id  VARCHAR(64),
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    published_at    TIMESTAMPTZ,
+    attempts        INTEGER      NOT NULL DEFAULT 0,
+    next_attempt_at TIMESTAMPTZ  NOT NULL DEFAULT now(), -- pushed back after a failed publish
+    last_error      TEXT
 );
 
 CREATE INDEX idx_outbox_unpublished ON outbox_events (created_at) WHERE published_at IS NULL;

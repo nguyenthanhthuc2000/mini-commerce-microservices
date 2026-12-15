@@ -5,7 +5,7 @@ paths:
 
 # Inventory Service
 
-Owns: `stocks`, `inventory_reservations`, `cancelled_orders`, `outbox_events`, `processed_events` in `inventory_db`. Contracts: `docs/api-contracts.md` §6, `docs/event-contracts.md`, algorithm in `docs/architecture.md` §6.1.
+Owns: `stocks`, `stock_adjustments`, `inventory_reservations`, `cancelled_orders`, `outbox_events`, `processed_events` in `inventory_db`. Contracts: `docs/api-contracts.md` §6, `docs/event-contracts.md`, algorithm in `docs/architecture.md` §6.1.
 
 This is the service where overselling would happen. Treat every change here as high risk.
 
@@ -37,17 +37,20 @@ Forbidden:
 
 ## Releasing (`order.cancelled`)
 
-Same transaction shape: dedupe → advisory lock → `INSERT INTO cancelled_orders ... ON CONFLICT DO NOTHING` → release CTE from `docs/database-schema.md` §4 → commit → ACK. No reply event. Releasing an order with no reservations is a no-op, not an error.
+Same transaction shape: dedupe → advisory lock → `INSERT INTO cancelled_orders ... ON CONFLICT DO NOTHING` → lock the order's `stocks` rows `ORDER BY product_id FOR UPDATE` → release CTE (both in `docs/database-schema.md` §4 "Releasing") → commit → ACK. No reply event. Releasing an order with no reservations is a no-op, not an error.
 
 ## Stock adjustments (admin)
 
-- `delta` only, never absolute values: `INSERT ... ON CONFLICT (product_id) DO UPDATE SET available_quantity = stocks.available_quantity + $delta`.
-- `CHECK` violation (SQLSTATE `23514`) → `409`.
+- `delta` only, never absolute values. Use the SQL in `docs/database-schema.md` §4 "Adjusting stock" (ensure the row exists, then conditional `UPDATE`); a one-statement upsert rejects every negative `delta`.
+- Conditional `UPDATE` affects 0 rows → roll back, `409 STOCK_WOULD_BE_NEGATIVE`.
+- Insert the `stock_adjustments` row in the same transaction. That table is append-only: never `UPDATE` or `DELETE`.
 - Never touch `reserved_quantity` from the adjustment endpoint.
 
 ## Required tests
 
+- Adjustments: negative `delta` within stock succeeds; below zero → `409` and no `stock_adjustments` row; the ledger invariant returns 0 rows.
 - Repository: 100 goroutines × `Reserve` on stock = 10 → exactly 10 succeed, `available = 0`, invariant query returns 0 rows.
+- Concurrent reserves and releases of different orders sharing several products → no deadlock (SQLSTATE `40P01`), invariants hold.
 - Multi-item reservation where the second item fails → nothing reserved.
 - Duplicate `event_id` → handled once.
 - `order.cancelled` before `order.created` → no reservation.

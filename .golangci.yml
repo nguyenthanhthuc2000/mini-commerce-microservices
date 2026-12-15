@@ -6,6 +6,9 @@ version: "2"
 run:
   timeout: 5m
   tests: true
+  # Also lint repository/consumer tests, which carry this build tag
+  build-tags:
+    - integration
 
 linters:
   # standard = errcheck, govet, ineffassign, staticcheck, unused

@@ -34,10 +34,10 @@ In `internal/consumer/`:
 
 1. Parse the envelope; bad JSON / unknown `version` → DLQ (permanent error).
 2. Begin a transaction; `INSERT INTO processed_events ... ON CONFLICT DO NOTHING`; 0 rows → commit, ACK.
-3. If the work is per order: `pg_advisory_xact_lock(hashtext(order_id))`.
+3. If the work is per order: `pg_advisory_xact_lock(hashtext(order_id::text))`.
 4. Change status conditionally with `WHERE status = ...`; 0 rows → stale event, commit, ACK.
 5. Write the reply event (if any) to the outbox in the same transaction.
-6. Commit, then ACK. Transient errors → retry via `x-death`; more than 3 attempts → DLQ.
+6. Commit, then ACK. Transient errors → retry via `x-death`, DLQ after 3 retries. DB unreachable → pause the consumer, do not spend retries.
 7. Add the new `case` to the `switch` on `event_type` (the `exhaustive` linter flags missing ones).
 
 ## 5. Required tests
@@ -51,5 +51,5 @@ Use a real DB (testcontainers or the test DB in compose). Do not mock the DB for
 
 ## 6. Finish
 
-- `golangci-lint run ./... && go test -race ./...` in every service touched.
+- `golangci-lint run ./... && go test -race -tags=integration ./...` in every service touched.
 - List the changed files, docs included. If a test could not be written, say so.

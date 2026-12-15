@@ -27,3 +27,4 @@ Owns: `users` in `auth_db`. Contract: `docs/api-contracts.md` §3, security mode
 ## Seeding
 
 - 1 admin and 100 demo users with known passwords, only in `local`/`testing` environments.
+- `php artisan load-test:tokens` writes a JSON array with one JWT per demo user, for k6. It refuses to run outside `local`/`testing`; the output file is gitignored.

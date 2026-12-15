@@ -35,7 +35,8 @@ Duration: 14 days, about 3–4 hours a day.
 
 ### Out of scope
 
-- Payment, shipping, promotions.
+- Online payment: planned for [Phase 2](#7-phase-2--payment), after Day 14. Until then every order is cash on delivery.
+- Shipping, promotions.
 - Refresh tokens, token blacklist.
 - Events from Laravel (`product.created`): admins create stock through the stock adjustment API.
 
@@ -54,7 +55,7 @@ Goal: end-to-end ordering through the API, with RabbitMQ in the main flow.
 - [ ] Init scripts creating `auth_db`, `product_db`, `order_db`, `inventory_db` and one DB user per service.
 - [ ] `infrastructure/rabbitmq/definitions.json`: exchange, 6 queues, retry/DLQ arguments.
 - [ ] Healthchecks for every infrastructure container.
-- [ ] Nginx: routing, block `/internal/`, `X-Correlation-ID`, `worker_connections 4096`.
+- [ ] Nginx: routing, block `/internal/`, `X-Correlation-ID`, `worker_connections 4096`, upstream DNS re-resolution.
 - [ ] Script that generates the JWT key pair into `secrets/jwt/` (gitignored).
 - [ ] `.env.example`.
 - [ ] Install golangci-lint v2 and k6; create `make lint` per [coding-standards.md](coding-standards.md#6-running-everything).
@@ -68,7 +69,7 @@ Goal: end-to-end ordering through the API, with RabbitMQ in the main flow.
 - [ ] `users` migration (with `role`).
 - [ ] Register, login, me.
 - [ ] Sign RS256 JWTs (`firebase/php-jwt` or `lcobucci/jwt`) with the claims in [architecture.md §8](architecture.md#8-security).
-- [ ] Seed 1 admin and 100 demo users.
+- [ ] Seed 1 admin and 100 demo users; `php artisan load-test:tokens` command (local only).
 - [ ] Feature tests.
 
 **Deliverable:** logging in returns a JWT that verifies with the public key.
@@ -90,7 +91,7 @@ Goal: end-to-end ordering through the API, with RabbitMQ in the main flow.
 - [ ] pgx pool; migrations for `orders`, `order_items`, `outbox_events`, `processed_events`.
 - [ ] `/health`, `/ready`, structured logging (`slog`), correlation ID middleware.
 - [ ] RS256 JWT middleware.
-- [ ] Product client: batch lookup, 2s timeout, semaphore, `MaxIdleConnsPerHost`.
+- [ ] Product client: batch lookup, 2s total budget including the retry, semaphore, `MaxIdleConnsPerHost`.
 - [ ] `POST /api/orders`: idempotency + price snapshot + insert PENDING + outbox in one transaction. Returns `202`.
 - [ ] `GET /api/orders`, `GET /api/orders/{id}`.
 - [ ] Graceful shutdown of the HTTP server.
@@ -99,20 +100,20 @@ Goal: end-to-end ordering through the API, with RabbitMQ in the main flow.
 
 #### Day 5 — Inventory Service foundation (Go)
 
-- [ ] Migrations for `stocks` (with `CHECK`), `inventory_reservations`, `cancelled_orders`, `outbox_events`, `processed_events`.
+- [ ] Migrations for `stocks` (with `CHECK`), `stock_adjustments`, `inventory_reservations`, `cancelled_orders`, `outbox_events`, `processed_events`.
 - [ ] `GET /api/inventory/stocks`, `POST .../adjustments` (admin).
 - [ ] `Reserve(ctx, tx, orderID, items)` and `Release(ctx, tx, orderID)` per [architecture.md §6.1](architecture.md#61-reservation-algorithm-inventory-ordercreated-handler).
-- [ ] Repository-level concurrency test: 100 goroutines calling `Reserve` on stock = 10 against a real DB (testcontainers or a test DB in compose).
+- [ ] Repository-level concurrency test: 100 goroutines calling `Reserve` on stock = 10 against a real DB (testcontainers or a test DB in compose), build tag `integration`.
 
 **Deliverable:** `Reserve` never oversells, even when called in parallel.
 
 #### Day 6 — RabbitMQ: outbox relay and consumers
 
 - [ ] AMQP package in each service: connect, reconnect, publisher confirms.
-- [ ] Outbox relay (Order and Inventory): `FOR UPDATE SKIP LOCKED`, batch of 50.
+- [ ] Outbox relay (Order and Inventory): `FOR UPDATE SKIP LOCKED`, batch of 50, per-row backoff (`next_attempt_at`).
 - [ ] Inventory consumer for `order.created` and `order.cancelled`: dedupe, advisory lock, tombstone, outbox write.
 - [ ] Order consumer for `inventory.reserved` / `inventory.reservation_failed`: dedupe, `UPDATE ... WHERE status='PENDING'`.
-- [ ] Manual ACK, transient/permanent error classification, retry via `x-death`, DLQ.
+- [ ] Manual ACK, error classification (permanent / transient / dependency down), retry via `x-death`, DLQ, pausing the consumer while the DB is down.
 
 **Deliverable:** a few hundred ms after creation, an order becomes `CONFIRMED` or `REJECTED`.
 
@@ -159,7 +160,8 @@ Goal: end-to-end ordering through the API, with RabbitMQ in the main flow.
 
 - [ ] Duplicate messages: republish the same `event_id` → handled once.
 - [ ] Out of order: `order.cancelled` before `order.created` → no reservation.
-- [ ] Transient errors: slow/fail the Inventory DB → message goes through retry, then succeeds or lands in the DLQ.
+- [ ] Transient errors: make a statement time out → message goes through retry, then succeeds or lands in the DLQ.
+- [ ] Stop the Inventory DB for 1 minute → the consumer pauses, the DLQ stays empty, and everything is processed afterwards, cancellations included.
 - [ ] Malformed message → DLQ immediately.
 - [ ] Restart RabbitMQ mid-run: services reconnect, the outbox catches up.
 
@@ -170,6 +172,7 @@ Goal: end-to-end ordering through the API, with RabbitMQ in the main flow.
 - [ ] Graceful shutdown for consumers and the outbox relay.
 - [ ] Context cancellation through HTTP → service → repository.
 - [ ] Tune pgx pools, prefetch, Nginx, php-fpm.
+- [ ] Redeploy `order-service` and `inventory-service` one at a time under load ([architecture.md §11](architecture.md#11-deploying-one-service)): no lost orders, no lasting `502`.
 - [ ] Run the **last item** scenario (section 5.1) and its variants.
 - [ ] `docker compose up --scale inventory-service=3 --scale order-service=2` and run again.
 
@@ -216,8 +219,12 @@ Goal: end-to-end ordering through the API, with RabbitMQ in the main flow.
 
 **Setup**
 
-- Adjust product 101 to `available = 1, reserved = 0`.
-- Generate tokens up front (100 users × 10 orders, distinct `Idempotency-Key`s). Do not log in 1000 times: bcrypt is slow.
+Every run uses its own `RUN_ID` and its own product, so it can be repeated without cleaning any table:
+
+- `RUN_ID` = timestamp or UUID.
+- As admin, `POST /api/products` with SKU `LAST-ITEM-<RUN_ID>`; keep the returned id as `PRODUCT_ID`.
+- As admin, adjust its stock by `delta = 1` through the API, giving `available = 1, reserved = 0`.
+- Generate `tests/load/tokens.json` with `php artisan load-test:tokens` in `auth-service`: one token for each of the 100 seeded users. Do not log in through the API: bcrypt is slow and login is rate-limited.
 
 **Load** — `tests/load/last-item.js` (k6):
 
@@ -232,16 +239,18 @@ export const options = {
 };
 
 const tokens = JSON.parse(open('./tokens.json'));
+const { RUN_ID, PRODUCT_ID } = __ENV;
+if (!RUN_ID || !PRODUCT_ID) throw new Error('RUN_ID and PRODUCT_ID are required');
 
 export default function () {
   const res = http.post(
     'http://localhost/api/orders',
-    JSON.stringify({ items: [{ product_id: 101, quantity: 1 }] }),
+    JSON.stringify({ items: [{ product_id: Number(PRODUCT_ID), quantity: 1 }] }),
     {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${tokens[__VU % tokens.length]}`,
-        'Idempotency-Key': `last-item-${__VU}-${__ITER}`,
+        'Idempotency-Key': `last-item-${RUN_ID}-${__VU}-${__ITER}`,
       },
     },
   );
@@ -249,18 +258,27 @@ export default function () {
 }
 ```
 
-**Wait** until `inventory.order-events`, `order.inventory-events` and both `.retry` queues hold 0 messages (poll the RabbitMQ Management API), and neither service has unpublished outbox rows.
+Run it with `k6 run -e RUN_ID=... -e PRODUCT_ID=... tests/load/last-item.js`.
+
+**Wait** until all of these hold in two checks 5 seconds apart (RabbitMQ statistics lag a little), with a 120s limit:
+
+- `inventory.order-events`, `order.inventory-events` and both `.retry` queues hold 0 messages (RabbitMQ Management API).
+- Neither service has unpublished outbox rows.
+- No order for `PRODUCT_ID` is `PENDING`.
 
 **Verify with SQL** — this decides pass/fail, not the HTTP responses:
 
 ```sql
--- order_db
-SELECT status, reject_reason, count(*) FROM orders GROUP BY 1, 2;
+-- order_db (:product_id = PRODUCT_ID of this run)
+SELECT o.status, o.reject_reason, count(*)
+FROM orders o JOIN order_items i ON i.order_id = o.id
+WHERE i.product_id = :product_id
+GROUP BY 1, 2;
 SELECT count(*) FROM outbox_events WHERE published_at IS NULL;
 
 -- inventory_db
-SELECT available_quantity, reserved_quantity FROM stocks WHERE product_id = 101;
-SELECT status, count(*) FROM inventory_reservations WHERE product_id = 101 GROUP BY 1;
+SELECT available_quantity, reserved_quantity FROM stocks WHERE product_id = :product_id;
+SELECT status, count(*) FROM inventory_reservations WHERE product_id = :product_id GROUP BY 1;
 SELECT count(*) FROM outbox_events WHERE published_at IS NULL;
 ```
 
@@ -269,7 +287,8 @@ SELECT count(*) FROM outbox_events WHERE published_at IS NULL;
 | Check | Value |
 |---|---|
 | `CONFIRMED` orders | exactly 1 |
-| `REJECTED / INSUFFICIENT_STOCK` orders | number of `202` responses − 1 |
+| Total orders | at least the number of `202` responses (a client may time out after its order was saved) |
+| `REJECTED / INSUFFICIENT_STOCK` orders | total orders − 1 |
 | `PENDING` orders | 0 |
 | `stocks` (available / reserved) | 0 / 1 |
 | `RESERVED` reservations | 1 |
@@ -284,7 +303,7 @@ Wrap all of this in `make test-last-item`.
 
 | Variant | Expected |
 |---|---|
-| 1000 requests with only 10 distinct `Idempotency-Key`s | Exactly 10 orders |
+| 1000 requests **from one user** with only 10 distinct `Idempotency-Key`s | Exactly 10 orders |
 | Restart `inventory-service` mid-run | Same final result as 5.1, just slower |
 | Restart RabbitMQ mid-run | Still `202`; the outbox catches up; same final result as 5.1 |
 | Stock = 10, 1000 orders of 1–3 units each | Total reserved ≤ 10, `available + reserved = 10`, DB invariants hold |
@@ -299,7 +318,7 @@ Wrap all of this in `make test-last-item`.
 | Send the same request twice | HTTP idempotency |
 | Republish the same `event_id` | Consumer idempotency |
 | `order.cancelled` arrives before `order.created` | Message ordering, tombstones |
-| DB connection lost while consuming | Retry, DLQ |
+| DB connection lost while consuming | Pausing the consumer, redelivery |
 | `SIGTERM` while handling a message | Graceful shutdown |
 
 ## 6. Definition of Done
@@ -315,3 +334,18 @@ Wrap all of this in `make test-last-item`.
 - [ ] A failing dependency produces a proper response within 2s, never a hang.
 - [ ] A RabbitMQ restart loses no orders.
 - [ ] Unit tests, integration tests, load tests and a README exist.
+
+## 7. Phase 2 — Payment
+
+Starts only after the Definition of Done above is met. Design: [payment-phase.md](payment-phase.md).
+
+- [ ] Payment Service foundation: `payment_db`, migrations, mock provider, gateway route.
+- [ ] Order: `payment_method` (`COD` default, `ONLINE`), `AWAITING_PAYMENT`, payment deadline job, `order.awaiting_payment`, `order.confirmed`.
+- [ ] Inventory: `COMMITTED` reservations for paid orders.
+- [ ] Payments: idempotent creation, signed webhooks, attempts, reconciliation job.
+- [ ] Refunds for cancelled and expired orders.
+- [ ] Frontend: payment step and deadline on the order page.
+- [ ] The COD flow and the last-item scenario (5.1) still pass unchanged.
+- [ ] Every scenario in [payment-phase.md §8](payment-phase.md#8-required-tests).
+
+**Deliverable:** a customer is never charged twice, and an online order that is not confirmed never keeps the money.

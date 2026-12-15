@@ -12,6 +12,7 @@ Mini Commerce: a microservices learning project. Order and Inventory talk to eac
 | Events, queues, retry, DLQ | `docs/event-contracts.md` |
 | Lint, formatting, scaffolding | `docs/coding-standards.md` |
 | Current day, scope | `docs/roadmap.md` |
+| Payment (Phase 2, planned; do not implement before it starts) | `docs/payment-phase.md` |
 
 The docs are the contract. Changing an API, event, schema or flow means **updating the docs in the same change**. If code and docs disagree and it is unclear which is right, ask instead of picking one.
 
@@ -32,7 +33,7 @@ The docs are the contract. Changing an API, event, schema or flow means **updati
 
 ```bash
 # Go (in services/order-service or services/inventory-service)
-golangci-lint run ./... && go test -race ./...
+golangci-lint run ./... && go test -race -tags=integration ./...   # needs Docker (testcontainers)
 
 # Laravel (in services/auth-service or services/product-service)
 composer lint && php artisan test

@@ -35,7 +35,7 @@ Dependencies point inward: handler/consumer → service → repository → pgx. 
 - **Errors:** domain errors in `model` (`ErrOrderNotFound`, `ErrNotCancellable`, …). Wrap with `fmt.Errorf("...: %w", err)`. The handler maps domain errors to the codes in `docs/api-contracts.md` in one place (`handler/errors.go`). Never return raw DB errors to clients.
 - **Money:** `int64`. **IDs:** `uuid.UUID` (v7) via `github.com/google/uuid`.
 - **Enums:** typed string constants (`type OrderStatus string`) with an exhaustive `switch`; never compare against bare string literals outside `model`.
-- **Logging:** `slog` JSON handler, logger from context (`log := logger.From(ctx)`), keys snake_case, always `correlation_id`; add `order_id` whenever known. Never log tokens or request bodies containing credentials.
+- **Logging:** `slog` JSON handler, logger from context (`log := logger.From(ctx)`), keys snake_case, always `correlation_id` (the middleware applies the same format check as Nginx, since debug ports bypass the gateway); add `order_id` whenever known. Never log tokens or request bodies containing credentials.
 - **Config:** all from env, validated at startup; fail fast with a clear message. No defaults for secrets.
 - **HTTP server:** `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout`, `IdleTimeout` set explicitly. Gin in release mode outside tests.
 - **Graceful shutdown order:** stop accepting HTTP → cancel AMQP consumers and wait for in-flight messages → stop outbox relay after its current batch → close AMQP connection → close DB pool. Bound the whole sequence with a timeout (e.g. 20s).

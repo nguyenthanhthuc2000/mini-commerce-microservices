@@ -12,7 +12,8 @@ Routing table: `docs/api-contracts.md` §2.
 - The gateway routes and protects; it contains no business logic and does not validate JWTs (services do).
 - `location /internal/ { return 404; }` must exist and come before any generic location. Never proxy `/internal/` paths.
 - Upstreams use Docker service names and internal ports, with `keepalive 32` and `proxy_http_version 1.1` + `proxy_set_header Connection ""`.
-- Correlation ID: `map $http_x_correlation_id $correlation_id { default $http_x_correlation_id; "" $request_id; }`, forwarded as `X-Correlation-ID` and added to the response with `add_header X-Correlation-ID $correlation_id always;`.
+- Re-resolve upstream names so a redeployed or scaled service does not cause `502`: `resolver 127.0.0.11 valid=5s;`, and in each upstream a `zone` plus `server <name>:<port> resolve;` (open-source Nginx ≥ 1.27.3).
+- Correlation ID: `map $http_x_correlation_id $correlation_id { default $request_id; "~^[A-Za-z0-9._-]{1,64}$" $http_x_correlation_id; }` (a missing or invalid value is replaced: the column is `VARCHAR(64)` and the value is logged), forwarded as `X-Correlation-ID` and added to the response with `add_header X-Correlation-ID $correlation_id always;`.
 - Forward `X-Forwarded-For`, `X-Forwarded-Proto`, `Host`. Strip nothing the services need (`Authorization`, `Idempotency-Key`).
 - Timeouts: `proxy_connect_timeout 2s`, `proxy_read_timeout 10s`. A slow upstream must produce `504`, not a hung client.
 - `worker_connections 4096`; `client_max_body_size 1m`.

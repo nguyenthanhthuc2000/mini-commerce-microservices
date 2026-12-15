@@ -60,8 +60,8 @@ flowchart TB
 
 Rules for every internal call:
 
-- 2-second timeout via `context.Context`.
-- At most 1 retry, only for network errors / `503`, with backoff.
+- 2-second **total** budget via one `context.Context`, covering the semaphore wait, every attempt, and the backoff.
+- At most 1 retry, only when an attempt fails fast (connection error / `503`) and the budget still allows it. A timeout is not retried: the budget is already spent.
 - Cap concurrent outbound requests (semaphore) so the service returns `503` quickly instead of hanging.
 - `http.Transport.MaxIdleConnsPerHost` around 100 (the default is 2).
 
@@ -154,18 +154,20 @@ stateDiagram-v2
 
 Every transition is `UPDATE ... WHERE status = <source state>`. If no row is affected, the event is stale: ACK and ignore it. Example: an `inventory.reserved` arriving after the user cancelled must not turn the order into `CONFIRMED`; Inventory releases the stock itself when it receives `order.cancelled`.
 
-There is no payment yet, so a successful reservation means the stock is taken for that order. Adding payment later requires a `COMMITTED` state and a reservation expiry.
+Every order is **cash on delivery (COD)**: there is no payment step, so a successful reservation confirms the order immediately and the stock is taken for it. Collecting the cash and delivery are not modelled. This also lets load tests create many orders at once without a payment dependency.
+
+Online payment is planned for Phase 2 as a second method next to COD. For online orders only, it adds an `AWAITING_PAYMENT` order status, a payment deadline, and a `COMMITTED` reservation status; see [payment-phase.md](payment-phase.md).
 
 ## 6. Correctness mechanisms
 
 | Problem | Mechanism |
 |---|---|
 | DB commit succeeds but publish fails (or the reverse) | **Transactional Outbox** in Order and Inventory. Events are written in the same transaction as the business data; a relay publishes them later. |
-| Client sends a duplicate request | Unique `(user_id, idempotency_key)` on `orders` + `request_hash`. |
+| Client sends a duplicate request | Unique `(user_id, idempotency_key)` on `orders` + `request_hash`, compared both on lookup and after losing an insert race. |
 | Broker delivers a duplicate message | `processed_events(event_id PK)` written in the same transaction as the handling. |
 | Overselling | `UPDATE stocks ... WHERE available_quantity >= n` + `CHECK (available_quantity >= 0)`. |
-| Deadlock when reserving several products | Always process items in ascending `product_id` order. |
-| `order.created` and `order.cancelled` for the same order handled in parallel | `pg_advisory_xact_lock(hashtext(order_id))` at the start of both handlers. |
+| Deadlock between orders sharing several products | Reserve **and release** lock `stocks` rows in ascending `product_id` order. |
+| `order.created` and `order.cancelled` for the same order handled in parallel | `pg_advisory_xact_lock(hashtext(order_id::text))` at the start of both handlers. |
 | `order.cancelled` arrives before `order.created` | `cancelled_orders` tombstone; the `order.created` handler sees it and does not reserve. |
 | Inventory never answers | PENDING timeout job (section 5.3). |
 | RabbitMQ restarts | Go services reconnect connection/channel automatically; the outbox keeps events until they can be published. |
@@ -177,7 +179,7 @@ BEGIN
   INSERT INTO processed_events(event_id) ON CONFLICT DO NOTHING
   if 0 rows → COMMIT, ACK (already handled)
 
-  SELECT pg_advisory_xact_lock(hashtext(order_id))
+  SELECT pg_advisory_xact_lock(hashtext(order_id::text))
   if order_id is in cancelled_orders → COMMIT, ACK (already cancelled)
 
   SAVEPOINT reserve
@@ -194,12 +196,14 @@ COMMIT
 ACK
 ```
 
-A transient DB error (timeout, lost connection) rolls back the whole transaction, including `processed_events`, and the message goes to retry.
+Any DB error rolls back the whole transaction, including `processed_events`. A transient error sends the message to retry; an unreachable DB pauses the consumer ([event-contracts.md §4](event-contracts.md#4-consumer-rules)).
 
 ### 6.2. Outbox relay
 
 - Background goroutine, runs every 500ms or when notified of a new event.
-- Each round: `BEGIN` → `SELECT ... WHERE published_at IS NULL ORDER BY created_at LIMIT 50 FOR UPDATE SKIP LOCKED` → publish each event with **publisher confirms** (5s timeout) → `UPDATE published_at = now()` → `COMMIT`.
+- Each round: `BEGIN` → `SELECT ... WHERE published_at IS NULL AND next_attempt_at <= now() ORDER BY created_at LIMIT 50 FOR UPDATE SKIP LOCKED` → publish the batch with **publisher confirms** (5s timeout for the whole batch) → `UPDATE published_at = now()` for confirmed rows → `COMMIT`. After a full batch, start the next round immediately.
+- A row the broker rejects, returns, or does not confirm gets `attempts + 1`, `last_error`, and a later `next_attempt_at` (5s, doubling, capped at 60s). Without this, 50 events that always fail would fill every batch and block all newer ones.
+- If the broker connection is down, end the round without touching any row: the events are not at fault and must go out as soon as it is back.
 - A small batch and a short timeout keep row-lock duration bounded; `SKIP LOCKED` lets several replicas run side by side.
 - Published but crashed before commit → the event is sent again. Acceptable because consumers are idempotent (at-least-once).
 - A cleanup job deletes published outbox rows and `processed_events` older than 7 days.
@@ -225,7 +229,7 @@ A transient DB error (timeout, lost connection) rolls back the whole transaction
 
 ## 9. Observability
 
-- Nginx generates `X-Correlation-ID` (`$request_id`) when the client does not send one and forwards it upstream.
+- Nginx generates `X-Correlation-ID` (`$request_id`) when the client sends none or an invalid one (allowed: 1–64 characters of `A-Z a-z 0-9 . _ -`) and forwards it upstream.
 - Services log structured JSON (`slog` in Go, Monolog JSON in Laravel), always including `correlation_id`, and `order_id` when available.
 - `correlation_id` is carried into the outbox, the event envelope, and AMQP headers, so a single order can be traced from HTTP through every consumer.
 - Each Go service exposes `GET /health` (alive) and `GET /ready` (DB + RabbitMQ reachable). Docker Compose uses healthchecks + `depends_on: condition: service_healthy`.
@@ -237,6 +241,42 @@ A transient DB error (timeout, lost connection) rolls back the whole transaction
 | Product Service down | `POST /api/orders` returns `503 PRODUCT_SERVICE_UNAVAILABLE` within 2s; no order is created. |
 | RabbitMQ down | Order still returns `202`; events wait in the outbox; once the broker is back, the relay catches up and orders proceed. |
 | Inventory down | Messages wait in the queue and are processed when Inventory comes back. After 2 minutes → order `REJECTED (TIMEOUT)` + `order.cancelled`. |
-| Inventory Postgres has a transient error | Message goes to the retry queue, up to 3 times, then to the DLQ. |
+| Inventory Postgres has a transient error (deadlock, statement timeout) | Message goes to the retry queue, up to 3 times, then to the DLQ. |
+| Inventory Postgres is down | The consumer pauses and messages stay in the queue, nothing goes to the DLQ. It resumes once the DB is back. |
 | Malformed message (bad JSON, unknown version) | Straight to the DLQ, no retry. |
 | 1000 orders for a product with 1 unit left | Exactly 1 `CONFIRMED`, the rest `REJECTED`, stock never negative. See [roadmap.md](roadmap.md#5-required-test-scenarios). |
+
+## 11. Deploying one service
+
+Each service can be deployed on its own: no shared tables, and Order and Inventory only meet in RabbitMQ.
+
+```bash
+docker compose up -d --build --no-deps order-service
+```
+
+With one replica, Compose causes a few seconds of downtime while it replaces the container. Zero downtime needs several replicas replaced one at a time, which Compose does not do by itself.
+
+### 11.1. Impact while a service is down
+
+| Service | Impact |
+|---|---|
+| Auth | No login or registration; existing tokens keep working. |
+| Product | No catalog; `POST /api/orders` returns `503`. Existing orders keep progressing. |
+| Order | Orders cannot be created or read; events from Inventory wait in the queue. |
+| Inventory | Stock cannot be read; orders are still accepted and their events wait. After 2 minutes they become `REJECTED (TIMEOUT)`. |
+
+### 11.2. Order of steps
+
+1. **Topology**, if it changed. `definitions.json` is loaded only when RabbitMQ starts, so import it into the running broker: `docker compose exec rabbitmq rabbitmqctl import_definitions <path>`. Importing adds objects; it does not remove old ones or change the arguments of an existing queue (create a queue with a new name instead).
+2. **Migrations** that only add things.
+3. **Consumers** of a new event or version.
+4. **Publishers** of that event.
+5. **Cleanup** in a later deployment: drop old columns, queues, and event versions once nothing uses them.
+
+### 11.3. Compatibility rules
+
+- Old and new code may run against the same schema, so a migration must work with the version already running. To rename or drop a column: add the new one, deploy code that uses it, and drop the old one in a later deployment.
+- Events follow [event-contracts.md §5](event-contracts.md#5-versioning): adding an optional field is safe; anything else runs two versions side by side. REST APIs follow the same rule.
+- Go services need up to 20 seconds to shut down cleanly, but Docker kills a container after 10 seconds by default. Set `stop_grace_period: 30s`. If a service is killed anyway, unacknowledged messages are redelivered, but in-flight HTTP requests are cut off.
+- Nginx must re-resolve service names, because a replaced container may get a new IP address. Otherwise the gateway returns `502` for a healthy service.
+- There is a single JWT key pair, so replacing it means updating all four services together and logging every user out. Accepted for the demo; a real system would publish several keys identified by `kid`.
