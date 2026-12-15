@@ -77,7 +77,8 @@ export default defineConfig([
           paths: [
             {
               name: 'axios',
-              message: 'Use apiClient from src/lib/http.ts (attaches the token, normalizes errors).',
+              message:
+                'Use apiClient from src/lib/http.ts (attaches the token, normalizes errors).',
             },
           ],
           patterns: [
