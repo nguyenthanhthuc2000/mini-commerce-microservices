@@ -106,19 +106,19 @@ How to use it:
 
 #### Day 4 — Order Service foundation (Go)
 
-- [ ] **4.1 Skeleton.** Module, layout, config, `slog`, pgx pool, `/health`, `/ready`, HTTP graceful shutdown, Dockerfile, compose with `stop_grace_period`.
+- [x] **4.1 Skeleton.** Module, layout, config, `slog`, pgx pool, `/health`, `/ready`, HTTP graceful shutdown, Dockerfile, compose with `stop_grace_period`.
   **Done when:** `/ready` fails while PostgreSQL is stopped and recovers afterwards.
-- [ ] **4.2 Middleware.** Correlation ID, request logging, recovery, RS256 JWT, error mapping.
+- [x] **4.2 Middleware.** Correlation ID, request logging, recovery, RS256 JWT, error mapping.
   **Done when:** a token from Auth is accepted and a tampered one gets `401`.
-- [ ] **4.3 Migrations.** `orders`, `order_items`, `outbox_events`, `processed_events`.
+- [x] **4.3 Migrations.** `orders`, `order_items`, `outbox_events`, `processed_events`.
   **Done when:** up → down → up works.
-- [ ] **4.4 Product client.** Batch lookup with a 2s total budget, semaphore, at most 1 retry.
+- [x] **4.4 Product client.** Batch lookup with a 2s total budget, semaphore, at most 1 retry.
   **Done when:** against a fake server that answers after 5s, the client fails within about 2s.
-- [ ] **4.5 Create order.** Order, items and outbox row in one transaction.
+- [x] **4.5 Create order.** Order, items and outbox row in one transaction.
   **Done when:** integration tests show prices come from Product, and a failure midway leaves no rows.
-- [ ] **4.6 Idempotency.** Lookup and lost insert race, both comparing `request_hash`.
+- [x] **4.6 Idempotency.** Lookup and lost insert race, both comparing `request_hash`.
   **Done when:** 50 concurrent requests with one key create one order; a different body gets `422`.
-- [ ] **4.7 Read orders.** List and detail.
+- [x] **4.7 Read orders.** List and detail.
   **Done when:** another user's order returns `404`.
 
 **Deliverable:** a `PENDING` order can be created and its `order.created` row sits in the outbox.
