@@ -18,7 +18,7 @@ export function RegisterPage() {
   };
 
   return (
-    <form className="card narrow" onSubmit={submit}>
+    <form className="auth-form" onSubmit={submit}>
       <h1>Register</h1>
       <label>
         Name

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,7 +20,8 @@ describe('checkout', () => {
   });
 
   const placeOrder = async () => {
-    expect(await screen.findByText(/Total: 40\.000\.000/)).toBeVisible();
+    const summary = screen.getByRole('region', { name: 'Order summary' });
+    expect(await within(summary).findByText(/40\.000\.000/)).toBeVisible();
     return screen.getByRole('button', { name: 'Place order' });
   };
 

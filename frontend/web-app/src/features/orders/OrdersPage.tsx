@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 
+import { EmptyState } from '@/components/EmptyState';
 import { ErrorMessage } from '@/components/ErrorMessage';
 import { Loading } from '@/components/Loading';
 import { Pagination } from '@/components/Pagination';
@@ -20,14 +21,22 @@ export function OrdersPage() {
       {orders.isError && (
         <ErrorMessage error={orders.error} onRetry={() => void orders.refetch()} />
       )}
-      {orders.data?.data.length === 0 && <p>You have no orders yet.</p>}
+      {orders.data?.data.length === 0 && (
+        <EmptyState title="You have no orders yet.">
+          <Link className="button primary" to="/">
+            Browse products
+          </Link>
+        </EmptyState>
+      )}
       <ul className="lines">
         {orders.data?.data.map((order) => (
-          <li key={order.id} className="card line">
-            <Link to={`/orders/${order.id}`}>{order.order_code}</Link>
-            <span>{formatDateTime(order.created_at)}</span>
-            <span>{formatMoney(order.total_amount)}</span>
+          <li key={order.id} className="order-line">
+            <div>
+              <Link to={`/orders/${order.id}`}>{order.order_code}</Link>
+              <span className="muted">{formatDateTime(order.created_at)}</span>
+            </div>
             <StatusLabel status={order.status} />
+            <span className="price">{formatMoney(order.total_amount)}</span>
           </li>
         ))}
       </ul>

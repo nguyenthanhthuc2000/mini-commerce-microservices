@@ -1,4 +1,4 @@
-import type { OrderStatus } from '@/types/api';
+import type { Order, OrderStatus } from '@/types/api';
 
 interface Display {
   label: string;
@@ -8,7 +8,7 @@ interface Display {
 function display(status: OrderStatus): Display {
   switch (status) {
     case 'PENDING':
-      return { label: 'Processing', tone: 'muted' };
+      return { label: 'Processing', tone: 'warn' };
     case 'CONFIRMED':
       return { label: 'Confirmed', tone: 'good' };
     case 'REJECTED':
@@ -20,7 +20,7 @@ function display(status: OrderStatus): Display {
 
 export function StatusLabel({ status }: { status: OrderStatus }) {
   const { label, tone } = display(status);
-  return <strong className={tone}>{label}</strong>;
+  return <strong className={`pill ${tone}`}>{label}</strong>;
 }
 
 const reasons: Record<string, string> = {
@@ -29,6 +29,19 @@ const reasons: Record<string, string> = {
   TIMEOUT: 'The order took too long to process. Please order again.',
 };
 
-export function RejectReason({ reason }: { reason: string | null }) {
-  return <p>{reasons[reason ?? ''] ?? 'The order could not be completed.'}</p>;
+function describe(order: Order): string {
+  switch (order.status) {
+    case 'PENDING':
+      return 'Checking stock, this takes a moment…';
+    case 'CONFIRMED':
+      return 'Your items are reserved. Pay in cash when they arrive.';
+    case 'REJECTED':
+      return reasons[order.reject_reason ?? ''] ?? 'The order could not be completed.';
+    case 'CANCELLED':
+      return 'This order was cancelled. There is nothing to pay.';
+  }
+}
+
+export function StatusText({ order }: { order: Order }) {
+  return <p>{describe(order)}</p>;
 }
