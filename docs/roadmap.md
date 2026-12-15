@@ -185,24 +185,24 @@ How to use it:
 
 Keep the styling simple; the learning goals are in the backend.
 
-- [ ] **9.1 Scaffold.** Vite + React + TypeScript per [coding-standards.md §2](coding-standards.md#2-scaffolding-without-losing-config-files), ESLint, Prettier, Vitest with a `test` script, TanStack Query, Zustand.
+- [x] **9.1 Scaffold.** Vite + React + TypeScript per [coding-standards.md §2](coding-standards.md#2-scaffolding-without-losing-config-files), ESLint, Prettier, Vitest with a `test` script, TanStack Query, Zustand.
   **Done when:** lint, typecheck, format check and tests all pass.
 - [ ] **9.2 HTTP client and auth.** Axios instance, error envelope, login, register, protected routes. A `401` from the login request itself shows an error instead of redirecting.
   **Done when:** login works through the gateway and a wrong password shows a message.
-- [ ] **9.3 Products.** List with search, pagination and stock; detail page.
+- [x] **9.3 Products.** List with search, pagination and stock; detail page.
   **Done when:** loading, error and empty states all render.
-- [ ] **9.4 Cart.** Add, remove, change quantity, total; persisted.
+- [x] **9.4 Cart.** Add, remove, change quantity, total; persisted.
   **Done when:** cart tests pass and the cart survives a reload.
 
 **Deliverable:** a logged-in user can fill a cart.
 
 #### Day 10 — Frontend: checkout and orders
 
-- [ ] **10.1 Checkout.** One `Idempotency-Key` per checkout attempt, kept on retry.
+- [x] **10.1 Checkout.** One `Idempotency-Key` per checkout attempt, kept on retry.
   **Done when:** a double click creates one order.
-- [ ] **10.2 Waiting screen.** Poll every second, stop on a final status or after 30s.
+- [x] **10.2 Waiting screen.** Poll every second, stop on a final status or after 30s.
   **Done when:** tests cover `CONFIRMED`, `REJECTED` with its reason, and the 30s stop.
-- [ ] **10.3 Orders.** History, detail, cancel button.
+- [x] **10.3 Orders.** History, detail, cancel button.
   **Done when:** cancelling updates the page and `REJECTED` orders offer no cancel button.
 
 **Deliverable:** a complete cash-on-delivery purchase through the UI.
