@@ -55,15 +55,15 @@ How to use it:
 
 #### Day 1 — Infrastructure
 
-- [ ] **1.1 Compose skeleton.** `docker-compose.yml` with MySQL 8, PostgreSQL 16, RabbitMQ (management) and Redis; pinned versions, named volumes, healthchecks; `.env.example`.
+- [x] **1.1 Compose skeleton.** `docker-compose.yml` with MySQL 8, PostgreSQL 16, RabbitMQ (management) and Redis; pinned versions, named volumes, healthchecks; `.env.example`.
   **Done when:** `docker compose up -d` shows every container healthy.
-- [ ] **1.2 Databases.** Init scripts for the four databases with one user each; set PostgreSQL `max_connections` high enough for the pools of every replica.
+- [x] **1.2 Databases.** Init scripts for the four databases with one user each; set PostgreSQL `max_connections` high enough for the pools of every replica.
   **Done when:** `order_user` can connect to `order_db` and is refused on `inventory_db`; same check for MySQL.
-- [ ] **1.3 RabbitMQ topology.** `definitions.json` with the vhost, users, permissions, the exchange, 6 queues, bindings and retry/DLQ arguments.
+- [x] **1.3 RabbitMQ topology.** `definitions.json` with the vhost, users, permissions, the exchange, 6 queues, bindings and retry/DLQ arguments.
   **Done when:** after `docker compose down -v` and `up`, you can log in to the RabbitMQ UI and see every queue.
-- [ ] **1.4 JWT keys.** `infrastructure/scripts/generate-jwt-keys.sh` writes the key pair to `secrets/jwt/`.
+- [x] **1.4 JWT keys.** `infrastructure/scripts/generate-jwt-keys.sh` writes the key pair to `secrets/jwt/`.
   **Done when:** both files exist and `git status` does not list them.
-- [ ] **1.5 Gateway.** Nginx ≥ 1.27.3: routing, `/internal/` blocked, `X-Correlation-ID`, upstream DNS re-resolution, JSON error pages.
+- [x] **1.5 Gateway.** Nginx ≥ 1.27.3: routing, `/internal/` blocked, `X-Correlation-ID`, upstream DNS re-resolution, JSON error pages.
   **Done when:** `/internal/products` returns `404`; a path whose upstream is down returns the JSON `SERVICE_UNAVAILABLE` error; an invalid `X-Correlation-ID` is replaced.
 - [ ] **1.6 Tooling.** Install golangci-lint v2 and k6; `Makefile` with `up`, `down`, `logs`, `lint`, `test`. Decide how the debug ports of Order and Inventory work with `--scale` (for example, publish them only in an override file) and update the README.
   **Done when:** every target runs, skipping services that do not exist yet.
