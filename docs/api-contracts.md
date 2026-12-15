@@ -145,6 +145,24 @@ There is no logout endpoint: tokens are stateless and the client discards them (
 }
 ```
 
+A product in a response:
+
+```json
+{
+  "data": {
+    "id": 101, "category_id": 1, "sku": "IPHONE-16-001", "name": "iPhone 16",
+    "description": "Demo product", "price": 20000000, "status": "ACTIVE"
+  }
+}
+```
+
+- `price` is at most 1,000,000,000,000. A `sku` that is already used → `400 VALIDATION_ERROR` with `details.sku`.
+- List and detail show `ACTIVE` products only; an `INACTIVE` one → `404`.
+- `PUT` takes the same fields without `sku` (immutable, sending it → `400`), plus an optional `status` that can make a product `ACTIVE` again.
+- `DELETE` returns the product with `status = INACTIVE`.
+
+**Categories** `GET /api/categories` → `200`: `{ "data": [{ "id": 1, "name": "Phones", "slug": "phones" }] }`
+
 **Internal batch lookup** `GET /internal/products?ids=101,102` → `200`
 
 Includes `INACTIVE` products so Order can tell "does not exist" from "discontinued". Unknown ids are simply absent from the array.
