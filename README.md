@@ -135,6 +135,8 @@ make up      # builds the images, runs the migrations, waits until everything is
 make seed    # demo accounts, products and 100 units of each product
 ```
 
+`make reset` puts the system back in this state: it deletes every database, queue and cache (all orders, new accounts and stock changes are lost), then runs `make up` and `make seed` again.
+
 Open http://localhost and log in as `user1@example.com` (up to `user100`) or `admin@example.com`, password `password123`. The admin manages products, stock and orders at http://localhost/admin. The login form already contains a demo account; `DEMO_LOGIN=false` in `.env` and a rebuild of `web-app` turn that off.
 
 ## Testing

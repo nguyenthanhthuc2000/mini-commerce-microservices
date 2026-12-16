@@ -35,4 +35,4 @@ paths:
 
 ## Makefile
 
-Targets stay thin wrappers: `up`, `down`, `logs`, `status`, `lint`, `test`, `test-integration`, `test-last-item`, `test-load`, `migrate`, `seed`. `test` runs the Go suites with `-race -tags=integration`; `test-integration` is the end-to-end suite. Each target prints what it runs and fails on the first error.
+Targets stay thin wrappers: `up`, `down`, `logs`, `status`, `lint`, `test`, `test-integration`, `test-last-item`, `test-load`, `migrate`, `seed`, `reset` (`down -v`, then `up` and `seed`). `test` runs the Go suites with `-race -tags=integration`; `test-integration` is the end-to-end suite. Each target prints what it runs and fails on the first error.

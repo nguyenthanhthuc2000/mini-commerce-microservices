@@ -10,7 +10,7 @@ define in_services
 	done
 endef
 
-.PHONY: up down logs status migrate seed lint test test-integration test-last-item test-load
+.PHONY: up down logs status migrate seed reset lint test test-integration test-last-item test-load
 
 up:
 	docker compose up -d --build --wait
@@ -34,6 +34,13 @@ migrate:
 # Demo accounts, products and stock
 seed:
 	./infrastructure/scripts/seed.sh
+
+# Back to a fresh install: deletes every database, queue and cache, then runs up and seed again.
+# All orders, accounts and stock changes made since are lost.
+reset:
+	docker compose down -v --remove-orphans
+	$(MAKE) up
+	$(MAKE) seed
 
 lint:
 	cd tests/integration && golangci-lint run --build-tags=load ./...
