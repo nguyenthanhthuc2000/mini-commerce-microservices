@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { failure, order, renderApp, session, signIn } from '@/test/app';
 import { server } from '@/test/server';
@@ -14,6 +14,28 @@ async function submitLogin() {
   await actor.type(screen.getByLabelText('Password'), 'password123');
   await actor.click(screen.getByRole('button', { name: 'Log in' }));
 }
+
+describe('demo login', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('fills in a customer, or the admin for an admin page, only when switched on', async () => {
+    vi.stubEnv('VITE_DEMO_LOGIN', 'true');
+    const customer = renderApp('/orders');
+    expect(await screen.findByLabelText('Email')).toHaveValue('user1@example.com');
+    expect(screen.getByLabelText('Password')).toHaveValue('password123');
+    customer.unmount();
+    const admin = renderApp('/admin');
+    expect(await screen.findByLabelText('Email')).toHaveValue('admin@example.com');
+    admin.unmount();
+
+    vi.stubEnv('VITE_DEMO_LOGIN', 'false');
+    renderApp('/login');
+    expect(await screen.findByLabelText('Email')).toHaveValue('');
+    expect(screen.getByLabelText('Password')).toHaveValue('');
+  });
+});
 
 describe('auth', () => {
   it('asks visitors to log in, then continues to the page they wanted', async () => {
