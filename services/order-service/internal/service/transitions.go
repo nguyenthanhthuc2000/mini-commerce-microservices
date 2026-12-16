@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -9,6 +10,7 @@ import (
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/logger"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/messaging"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/model"
+	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/repository"
 )
 
 // Cancel cancels the user's order and tells Inventory to release its stock. Cancelling twice is
@@ -41,6 +43,47 @@ func (s *Orders) Cancel(ctx context.Context, userID int64, id uuid.UUID) (*model
 	}
 	logger.From(ctx).InfoContext(ctx, "order cancelled", "order_id", id)
 	return order, nil
+}
+
+const expireBatchSize = 100
+
+// ExpirePending rejects orders Inventory never answered. It also sends order.cancelled, so stock
+// that Inventory reserves later, for example after an outage, is released.
+func (s *Orders) ExpirePending(ctx context.Context) error {
+	for {
+		var expired []repository.ExpiredOrder
+		err := s.withTx(ctx, func(tx pgx.Tx) (err error) {
+			expired, err = s.expireBatch(ctx, tx)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		for _, order := range expired {
+			slog.WarnContext(ctx, "order timed out", "order_id", order.ID, "correlation_id", order.CorrelationID)
+		}
+		if len(expired) < expireBatchSize {
+			return nil
+		}
+	}
+}
+
+func (s *Orders) expireBatch(ctx context.Context, tx pgx.Tx) ([]repository.ExpiredOrder, error) {
+	expired, err := s.repo.ExpirePending(ctx, tx, expireBatchSize)
+	if err != nil {
+		return nil, err
+	}
+	for _, order := range expired {
+		event, err := messaging.NewEnvelope(messaging.EventOrderCancelled, order.CorrelationID,
+			messaging.OrderCancelled{OrderID: order.ID, Reason: messaging.CancelReasonTimeout})
+		if err != nil {
+			return nil, err
+		}
+		if err := s.repo.InsertOutbox(ctx, tx, order.ID, &event); err != nil {
+			return nil, err
+		}
+	}
+	return expired, nil
 }
 
 // Confirm handles inventory.reserved.

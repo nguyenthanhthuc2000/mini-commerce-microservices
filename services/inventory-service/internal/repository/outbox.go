@@ -86,3 +86,21 @@ WHERE id = $1`, id, cause)
 	}
 	return nil
 }
+
+// DeleteOldEvents deletes one batch of published outbox rows and one of processed events, both
+// older than 7 days, and returns the size of the larger. Unpublished events are never deleted.
+func (*Repository) DeleteOldEvents(ctx context.Context, db DBTX, limit int) (int, error) {
+	published, err := db.Exec(ctx, `
+DELETE FROM outbox_events WHERE id IN (
+    SELECT id FROM outbox_events WHERE published_at < now() - interval '7 days' LIMIT $1)`, limit)
+	if err != nil {
+		return 0, fmt.Errorf("delete published events: %w", err)
+	}
+	processed, err := db.Exec(ctx, `
+DELETE FROM processed_events WHERE event_id IN (
+    SELECT event_id FROM processed_events WHERE processed_at < now() - interval '7 days' LIMIT $1)`, limit)
+	if err != nil {
+		return 0, fmt.Errorf("delete processed events: %w", err)
+	}
+	return int(max(published.RowsAffected(), processed.RowsAffected())), nil
+}

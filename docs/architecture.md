@@ -239,7 +239,7 @@ Any DB error rolls back the whole transaction, including `processed_events`. A t
 | Situation | Expected behavior |
 |---|---|
 | Product Service down | `POST /api/orders` returns `503 PRODUCT_SERVICE_UNAVAILABLE` within 2s; no order is created. |
-| RabbitMQ down | Order still returns `202`; events wait in the outbox; once the broker is back, the relay catches up and orders proceed. |
+| RabbitMQ down | Order still returns `202`; events wait in the outbox; once the broker is back, the relay catches up and orders proceed. Orders older than 2 minutes are already `REJECTED (TIMEOUT)`; their `order.cancelled` follows. |
 | Inventory down | Messages wait in the queue and are processed when Inventory comes back. After 2 minutes → order `REJECTED (TIMEOUT)` + `order.cancelled`. |
 | Inventory Postgres has a transient error (deadlock, statement timeout) | Message goes to the retry queue, up to 3 times, then to the DLQ. |
 | Inventory Postgres is down | The consumer pauses and messages stay in the queue, nothing goes to the DLQ. It resumes once the DB is back. |

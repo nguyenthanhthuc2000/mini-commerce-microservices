@@ -18,6 +18,7 @@ import (
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/inventory-service/internal/config"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/inventory-service/internal/consumer"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/inventory-service/internal/handler"
+	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/inventory-service/internal/jobs"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/inventory-service/internal/messaging"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/inventory-service/internal/middleware"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/inventory-service/internal/outbox"
@@ -25,8 +26,10 @@ import (
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/inventory-service/internal/service"
 )
 
-// Must stay below stop_grace_period in docker-compose.yml.
-const shutdownTimeout = 20 * time.Second
+const (
+	shutdownTimeout = 20 * time.Second // must stay below stop_grace_period in docker-compose.yml
+	cleanupEvery    = time.Hour
+)
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", "inventory-service"))
@@ -91,6 +94,7 @@ func run() error {
 	stopConnection := start(ctx, conn.Run)
 	stopRelay := start(ctx, outbox.NewRelay(pool, repo, conn).Run)
 	stopConsumer := start(ctx, events.Run)
+	stopCleanup := start(ctx, jobs.Every(cleanupEvery, "delete old events", jobs.Cleanup(pool, repo)))
 	slog.Info("listening", "port", cfg.HTTPPort)
 
 	var cause error
@@ -104,7 +108,8 @@ func run() error {
 	limit, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
 	// New work stops first; the relay then still publishes, and the connection goes last
-	return errors.Join(cause, server.Shutdown(limit), stopConsumer(limit), stopRelay(limit), stopConnection(limit))
+	return errors.Join(cause, server.Shutdown(limit), stopConsumer(limit), stopCleanup(limit),
+		stopRelay(limit), stopConnection(limit))
 }
 
 // start runs a worker in the background. The returned function stops it and waits for its work in

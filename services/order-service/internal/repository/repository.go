@@ -95,6 +95,34 @@ UPDATE orders SET status = 'CANCELLED', updated_at = now()
 WHERE id = $1 AND user_id = $2 AND status IN ('PENDING', 'CONFIRMED')`, id, userID)
 }
 
+// ExpiredOrder is an order that waited too long for Inventory.
+type ExpiredOrder struct {
+	ID            uuid.UUID
+	CorrelationID string
+}
+
+// ExpirePending rejects the oldest orders that are PENDING for more than 2 minutes. Several
+// replicas can call it at once: each skips the orders another one is working on.
+func (*Repository) ExpirePending(ctx context.Context, db DBTX, limit int) ([]ExpiredOrder, error) {
+	rows, err := db.Query(ctx, `
+UPDATE orders SET status = 'REJECTED', reject_reason = $1, updated_at = now()
+WHERE status = 'PENDING' AND id IN (
+    SELECT id FROM orders
+    WHERE status = 'PENDING' AND created_at < now() - interval '2 minutes'
+    ORDER BY created_at
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED)
+RETURNING id, COALESCE(correlation_id, '') AS correlation_id`, string(model.RejectTimeout), limit)
+	if err != nil {
+		return nil, fmt.Errorf("expire orders: %w", err)
+	}
+	expired, err := pgx.CollectRows(rows, pgx.RowToStructByName[ExpiredOrder])
+	if err != nil {
+		return nil, fmt.Errorf("read expired orders: %w", err)
+	}
+	return expired, nil
+}
+
 func changeStatus(ctx context.Context, db DBTX, sql string, args ...any) (bool, error) {
 	tag, err := db.Exec(ctx, sql, args...)
 	if err != nil {
