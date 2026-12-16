@@ -11,6 +11,7 @@ A mini e-commerce system built as microservices to practice sagas over RabbitMQ,
 | [docs/architecture.md](docs/architecture.md) | Components, business flows, correctness mechanisms, security, failure scenarios, deploying one service |
 | [docs/database-schema.md](docs/database-schema.md) | Schema per database, constraints, invariants |
 | [docs/api-contracts.md](docs/api-contracts.md) | REST API, request/response conventions, error codes |
+| `services/*/openapi.yaml` | OpenAPI spec of each service, browsable at http://localhost/docs/ |
 | [docs/event-contracts.md](docs/event-contracts.md) | Events, RabbitMQ topology, retry/DLQ, consumer rules |
 | [docs/roadmap.md](docs/roadmap.md) | 14-day plan split into steps, test scenarios, Definition of Done |
 | [docs/payment-phase.md](docs/payment-phase.md) | Phase 2 design: online payments, refunds, webhooks (planned) |
@@ -137,7 +138,7 @@ make seed    # demo accounts, products and 100 units of each product
 
 `make reset` puts the system back in this state: it deletes every database, queue and cache (all orders, new accounts and stock changes are lost), then runs `make up` and `make seed` again.
 
-Open http://localhost and log in as `user1@example.com` (up to `user100`) or `admin@example.com`, password `password123`. The admin manages products, stock and orders at http://localhost/admin. The login form already contains a demo account; `DEMO_LOGIN=false` in `.env` and a rebuild of `web-app` turn that off.
+Open http://localhost and log in as `user1@example.com` (up to `user100`) or `admin@example.com`, password `password123`. The admin manages products, stock and orders at http://localhost/admin. The API docs of every service are at http://localhost/docs/ (Swagger UI): log in with `POST /api/auth/login`, press **Authorize** and paste `data.access_token` to try the other endpoints. The login form already contains a demo account; `DEMO_LOGIN=false` in `.env` and a rebuild of `web-app` turn that off.
 
 ## Testing
 

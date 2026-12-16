@@ -10,6 +10,7 @@
 | Go | gofumpt, goimports | golangci-lint v2 | [`.golangci.yml`](../.golangci.yml) (shared) |
 | Laravel | Laravel Pint | PHPStan level 8 + Larastan | [`pint.json`](../pint.json), [`phpstan.base.neon`](../phpstan.base.neon) (shared) |
 | React | Prettier | ESLint 9 + typescript-eslint (type-checked) | [`frontend/web-app/eslint.config.js`](../frontend/web-app/eslint.config.js), `.prettierrc.json` |
+| OpenAPI | — | Redocly CLI (`make lint-openapi`, in Docker) | [`redocly.yaml`](../redocly.yaml) |
 
 Principles:
 

@@ -1,0 +1,441 @@
+openapi: 3.1.0
+info:
+  title: Product Service
+  version: 1.0.0
+  description: |
+    The catalog: products and categories. Prices are integers in VND.
+
+    Source of truth: `docs/api-contracts.md` §1 and §4. Change both in the same commit.
+
+    Admin endpoints need a token with `role = ADMIN`: log in through the Auth Service, then press
+    **Authorize**. `/internal/products` and the health checks are reachable inside the Docker
+    network only; the gateway answers 404 for `/internal`.
+  license:
+    name: Learning project
+servers:
+  - url: /
+    description: Gateway (the same origin as these docs)
+tags:
+  - name: Products
+    description: The public catalog, ACTIVE products only
+  - name: Categories
+    description: Product categories
+  - name: Admin
+    description: 'Catalog management, `role = ADMIN`'
+  - name: Internal
+    description: Service-to-service, Docker network only. Never routed through the gateway.
+  - name: Health
+    description: Called inside the Docker network only; the gateway does not route them.
+
+paths:
+  /api/products:
+    get:
+      tags: [Products]
+      operationId: listProducts
+      security: []
+      summary: List active products
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: search
+          in: query
+          description: Part of the product name
+          schema: { type: string, maxLength: 100 }
+        - name: category_id
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200': { $ref: '#/components/responses/ProductPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    post:
+      tags: [Admin]
+      operationId: createProduct
+      summary: Create a product
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category_id, sku, name, price]
+              properties:
+                category_id: { type: integer, description: An existing category, example: 1 }
+                sku: { type: string, maxLength: 50, description: Unique and immutable, example: IPHONE-16-001 }
+                name: { type: string, maxLength: 255, example: iPhone 16 }
+                description: { type: [string, 'null'], maxLength: 10000, example: Demo product }
+                price: { $ref: '#/components/schemas/Price' }
+      responses:
+        '201':
+          description: Created, with `status = ACTIVE`
+          headers: { X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProductEnvelope' }
+        '400':
+          description: '`VALIDATION_ERROR`, also when the `sku` is already used (`details.sku`)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { error: { code: VALIDATION_ERROR, message: The request is invalid, details: { sku: [The sku has already been taken.] } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/products/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+      - $ref: '#/components/parameters/CorrelationId'
+    get:
+      tags: [Products]
+      operationId: getProduct
+      security: []
+      summary: Active product detail
+      description: An `INACTIVE` product → `404`.
+      responses:
+        '200': { $ref: '#/components/responses/Product' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [Admin]
+      operationId: updateProduct
+      summary: Update a product
+      description: Same fields as create, without `sku` (sending it → `400`), plus an optional `status` that can make a product `ACTIVE` again.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category_id, name, price]
+              properties:
+                category_id: { type: integer, example: 1 }
+                name: { type: string, maxLength: 255, example: iPhone 16 }
+                description: { type: [string, 'null'], maxLength: 10000 }
+                price: { $ref: '#/components/schemas/Price' }
+                status: { $ref: '#/components/schemas/ProductStatus' }
+      responses:
+        '200': { $ref: '#/components/responses/Product' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Admin]
+      operationId: deactivateProduct
+      summary: Set a product INACTIVE
+      description: Nothing is deleted; the product is returned with `status = INACTIVE`.
+      security:
+        - bearerAuth: []
+      responses:
+        '200': { $ref: '#/components/responses/Product' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/admin/products:
+    get:
+      tags: [Admin]
+      operationId: listAllProducts
+      summary: List every product, including INACTIVE
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: search
+          in: query
+          description: Part of the name or SKU
+          schema: { type: string, maxLength: 100 }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/ProductStatus' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200': { $ref: '#/components/responses/ProductPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/admin/products/{id}:
+    get:
+      tags: [Admin]
+      operationId: getAnyProduct
+      summary: Product detail, also of an INACTIVE product
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200': { $ref: '#/components/responses/Product' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/categories:
+    get:
+      tags: [Categories]
+      operationId: listCategories
+      security: []
+      summary: List categories
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Every category, by name
+          headers: { X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, slug]
+                      properties:
+                        id: { type: integer, example: 1 }
+                        name: { type: string, example: Phones }
+                        slug: { type: string, example: phones }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /internal/products:
+    get:
+      tags: [Internal]
+      operationId: lookupProducts
+      security: []
+      summary: Batch lookup for Order Service
+      description: |
+        Includes `INACTIVE` products so Order can tell "does not exist" from "discontinued".
+        Unknown ids are simply absent from the array. Never cached: prices must be current.
+      servers:
+        - url: http://product-service:8000
+          description: Docker network only
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: 1 to 50 comma-separated product ids
+          schema: { type: string, pattern: '^[1-9][0-9]{0,17}(,[1-9][0-9]{0,17}){0,49}$' }
+          example: '101,102'
+      responses:
+        '200':
+          description: The products that exist
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, price, status]
+                      properties:
+                        id: { type: integer, format: int64, example: 101 }
+                        name: { type: string, example: iPhone 16 }
+                        price: { $ref: '#/components/schemas/Price' }
+                        status: { $ref: '#/components/schemas/ProductStatus' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /health:
+    get:
+      tags: [Health]
+      operationId: health
+      security: []
+      summary: Process is alive
+      servers:
+        - url: http://product-service:8000
+          description: Docker network only
+      responses:
+        '200': { $ref: '#/components/responses/Healthy' }
+
+  /ready:
+    get:
+      tags: [Health]
+      operationId: ready
+      security: []
+      summary: The database is reachable
+      servers:
+        - url: http://product-service:8000
+          description: Docker network only
+      responses:
+        '200': { $ref: '#/components/responses/Healthy' }
+        '503': { $ref: '#/components/responses/NotReady' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: An access token from `POST /api/auth/login`. Admin endpoints need `role = ADMIN`.
+
+  parameters:
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: 1–64 characters of `A-Z a-z 0-9 . _ -`. The gateway generates one if it is missing or invalid.
+      schema: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
+    ProductId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+      example: 101
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 1000000, default: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  headers:
+    CorrelationId:
+      description: The correlation id of the request, generated by the gateway when the client sent none.
+      schema: { type: string }
+
+  schemas:
+    Price:
+      type: integer
+      format: int64
+      minimum: 0
+      maximum: 1000000000000
+      description: VND, an integer
+      example: 20000000
+    ProductStatus:
+      type: string
+      enum: [ACTIVE, INACTIVE]
+    Product:
+      type: object
+      required: [id, category_id, sku, name, description, price, status]
+      properties:
+        id: { type: integer, format: int64, example: 101 }
+        category_id: { type: integer, example: 1 }
+        sku: { type: string, example: IPHONE-16-001 }
+        name: { type: string, example: iPhone 16 }
+        description: { type: [string, 'null'], example: Demo product }
+        price: { $ref: '#/components/schemas/Price' }
+        status: { $ref: '#/components/schemas/ProductStatus' }
+    ProductEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/Product' }
+    PageMeta:
+      type: object
+      required: [page, per_page, total]
+      properties:
+        page: { type: integer, example: 1 }
+        per_page: { type: integer, example: 20 }
+        total: { type: integer, example: 135 }
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { type: string, example: VALIDATION_ERROR }
+            message: { type: string }
+            details:
+              type: object
+              description: Field name → problems, for validation errors. Empty otherwise.
+              additionalProperties: true
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+
+  responses:
+    Product:
+      description: The product
+      headers: { X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProductEnvelope' }
+    ProductPage:
+      description: One page of products
+      headers: { X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' } }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, meta]
+            properties:
+              data:
+                type: array
+                items: { $ref: '#/components/schemas/Product' }
+              meta: { $ref: '#/components/schemas/PageMeta' }
+    ValidationError:
+      description: '`VALIDATION_ERROR`: malformed request or a field failed validation'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Unauthenticated:
+      description: '`UNAUTHENTICATED`: missing, expired or invalid token'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: '`FORBIDDEN`: the token does not have `role = ADMIN`'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    NotFound:
+      description: '`NOT_FOUND`'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    InternalError:
+      description: '`INTERNAL_ERROR`: unexpected error'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    ServiceUnavailable:
+      description: '`SERVICE_UNAVAILABLE`: returned by the gateway when the service is down or too slow (also 502 and 504)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Healthy:
+      description: OK
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Status' }
+          example: { status: ok }
+    NotReady:
+      description: A dependency is unreachable
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Status' }
+          example: { status: unavailable }

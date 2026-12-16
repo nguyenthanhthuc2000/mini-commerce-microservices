@@ -1,0 +1,405 @@
+openapi: 3.1.0
+info:
+  title: Order Service
+  version: 1.0.0
+  description: |
+    Orders are created asynchronously: `POST /api/orders` answers `202` with `status = PENDING`,
+    and the saga with Inventory (over RabbitMQ) moves it to `CONFIRMED` or `REJECTED`. Poll
+    `GET /api/orders/{id}` until the status is no longer `PENDING`. All orders are cash on delivery.
+
+    Source of truth: `docs/api-contracts.md` §1 and §5. Change both in the same commit.
+
+    Every endpoint needs a token: log in through the Auth Service, then press **Authorize**.
+  license:
+    name: Learning project
+servers:
+  - url: /
+    description: Gateway (the same origin as these docs)
+security:
+  - bearerAuth: []
+tags:
+  - name: Orders
+    description: The caller's own orders, for admins as well
+  - name: Admin
+    description: Read-only access to every user's orders
+  - name: Health
+    description: Called inside the Docker network only; the gateway does not route them.
+
+paths:
+  /api/orders:
+    post:
+      tags: [Orders]
+      operationId: createOrder
+      summary: Create an order (asynchronous)
+      description: |
+        Prices come from the Product Service, never from the client.
+
+        | Situation | Result |
+        |---|---|
+        | New `Idempotency-Key` | Create the order, `202` |
+        | Used key, same body | Return the existing order, `202`, nothing new created |
+        | Used key, different body | `422 IDEMPOTENCY_KEY_REUSED` |
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: 8–100 printable ASCII characters, unique per user
+          schema: { type: string, minLength: 8, maxLength: 100, pattern: '^[!-~]{8,100}$' }
+          example: checkout-abc-001
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  description: No `product_id` may appear twice.
+                  items:
+                    type: object
+                    required: [product_id, quantity]
+                    properties:
+                      product_id: { type: integer, format: int64, minimum: 1, example: 101 }
+                      quantity: { type: integer, minimum: 1, maximum: 100, example: 2 }
+            example:
+              items:
+                - { product_id: 101, quantity: 2 }
+                - { product_id: 102, quantity: 1 }
+      responses:
+        '202':
+          description: Accepted, `status = PENDING` (or the existing order for a repeated key)
+          headers:
+            Location:
+              description: '`/api/orders/{id}`'
+              schema: { type: string }
+            X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderEnvelope' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422':
+          description: |
+            `PRODUCT_NOT_FOUND` or `PRODUCT_INACTIVE` (with `details.product_id`), or
+            `IDEMPOTENCY_KEY_REUSED`: the key was used before with a different body
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { error: { code: PRODUCT_INACTIVE, message: A product in the order is no longer sold, details: { product_id: 102 } } }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503':
+          description: '`PRODUCT_SERVICE_UNAVAILABLE`, or `SERVICE_UNAVAILABLE` from the gateway'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    get:
+      tags: [Orders]
+      operationId: listOrders
+      summary: The caller's orders, newest first
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: One page of orders
+          headers: { X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Order' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/orders/{id}:
+    get:
+      tags: [Orders]
+      operationId: getOrder
+      summary: Order detail
+      description: Another user's order, or an id that is not a UUID → `404`.
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200': { $ref: '#/components/responses/Order' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/orders/{id}/cancel:
+    post:
+      tags: [Orders]
+      operationId: cancelOrder
+      summary: Cancel an order
+      description: |
+        | Current status | Result |
+        |---|---|
+        | `PENDING`, `CONFIRMED` | `200`, `status = CANCELLED` |
+        | `CANCELLED` | `200` (idempotent) |
+        | `REJECTED` | `409 ORDER_NOT_CANCELLABLE` |
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200': { $ref: '#/components/responses/Order' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`ORDER_NOT_CANCELLABLE`: the order was rejected'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/admin/orders:
+    get:
+      tags: [Admin]
+      operationId: listAllOrders
+      summary: Orders of every user, newest first
+      parameters:
+        - name: status
+          in: query
+          description: An unknown status → `400`
+          schema: { $ref: '#/components/schemas/OrderStatus' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: One page of orders
+          headers: { X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminOrder' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/admin/orders/{id}:
+    get:
+      tags: [Admin]
+      operationId: getAnyOrder
+      summary: Detail of any order
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: The order
+          headers: { X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AdminOrder' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /health:
+    get:
+      tags: [Health]
+      operationId: health
+      summary: Process is alive
+      security: []
+      servers:
+        - url: http://order-service:8000
+          description: Docker network only
+      responses:
+        '200': { $ref: '#/components/responses/Healthy' }
+
+  /ready:
+    get:
+      tags: [Health]
+      operationId: ready
+      summary: PostgreSQL and RabbitMQ are reachable
+      security: []
+      servers:
+        - url: http://order-service:8000
+          description: Docker network only
+      responses:
+        '200': { $ref: '#/components/responses/Healthy' }
+        '503': { $ref: '#/components/responses/NotReady' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: An access token from `POST /api/auth/login`. Admin endpoints need `role = ADMIN`.
+
+  parameters:
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: 1–64 characters of `A-Z a-z 0-9 . _ -`. The gateway generates one if it is missing or invalid.
+      schema: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
+    OrderId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+      example: 019a1234-5678-7000-8000-123456789abc
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 1000000, default: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  headers:
+    CorrelationId:
+      description: The correlation id of the request, generated by the gateway when the client sent none.
+      schema: { type: string }
+
+  schemas:
+    OrderStatus:
+      type: string
+      enum: [PENDING, CONFIRMED, REJECTED, CANCELLED]
+    Order:
+      type: object
+      required: [id, order_code, status, reject_reason, total_amount, items, created_at]
+      properties:
+        id: { type: string, format: uuid, example: 019a1234-5678-7000-8000-123456789abc }
+        order_code: { type: string, example: ORD-20261214-000123 }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        reject_reason:
+          type: [string, 'null']
+          enum: [INSUFFICIENT_STOCK, PRODUCT_NOT_FOUND, TIMEOUT, null]
+          description: Set only when `status = REJECTED`
+        total_amount: { type: integer, format: int64, description: VND, example: 45000000 }
+        items:
+          type: array
+          items:
+            type: object
+            required: [product_id, product_name, unit_price, quantity, subtotal]
+            description: A snapshot taken when the order was created; later price changes do not affect it.
+            properties:
+              product_id: { type: integer, format: int64, example: 101 }
+              product_name: { type: string, example: iPhone 16 }
+              unit_price: { type: integer, format: int64, description: VND, example: 20000000 }
+              quantity: { type: integer, example: 2 }
+              subtotal: { type: integer, format: int64, description: VND, example: 40000000 }
+        created_at: { type: string, format: date-time, example: '2026-12-14T10:00:00Z' }
+    AdminOrder:
+      allOf:
+        - $ref: '#/components/schemas/Order'
+        - type: object
+          required: [user_id]
+          properties:
+            user_id: { type: integer, format: int64, example: 1001 }
+    OrderEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/Order' }
+    PageMeta:
+      type: object
+      required: [page, per_page, total]
+      properties:
+        page: { type: integer, example: 1 }
+        per_page: { type: integer, example: 20 }
+        total: { type: integer, example: 135 }
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { type: string, example: VALIDATION_ERROR }
+            message: { type: string }
+            details:
+              type: object
+              description: Field name → problem, for validation errors. Empty otherwise.
+              additionalProperties: true
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+
+  responses:
+    Order:
+      description: The order
+      headers: { X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/OrderEnvelope' }
+    ValidationError:
+      description: '`VALIDATION_ERROR`: malformed request or a field failed validation'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example: { error: { code: VALIDATION_ERROR, message: The request is invalid, details: { items.0.quantity: must be between 1 and 100 } } }
+    Unauthenticated:
+      description: '`UNAUTHENTICATED`: missing, expired or invalid token'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: '`FORBIDDEN`: the token does not have `role = ADMIN`'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    NotFound:
+      description: '`NOT_FOUND`'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    InternalError:
+      description: '`INTERNAL_ERROR`: unexpected error'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    ServiceUnavailable:
+      description: '`SERVICE_UNAVAILABLE`: returned by the gateway when the service is down or too slow (also 502 and 504)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Healthy:
+      description: OK
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Status' }
+          example: { status: ok }
+    NotReady:
+      description: A dependency is unreachable
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Status' }
+          example: { status: unavailable }

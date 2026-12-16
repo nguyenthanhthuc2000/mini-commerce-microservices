@@ -1,0 +1,261 @@
+openapi: 3.1.0
+info:
+  title: Auth Service
+  version: 1.0.0
+  description: |
+    Registers users and issues RS256 access tokens. The other services verify these tokens
+    with the public key; there is no logout endpoint, the client simply discards the token.
+
+    Source of truth: `docs/api-contracts.md` §1 and §3. Change both in the same commit.
+
+    **Try it out**: log in with `POST /api/auth/login`, copy `data.access_token`, then press
+    **Authorize** and paste it. Swagger UI keeps it for the other services too.
+  license:
+    name: Learning project
+servers:
+  - url: /
+    description: Gateway (the same origin as these docs)
+tags:
+  - name: Auth
+    description: Accounts and access tokens
+  - name: Health
+    description: Called inside the Docker network only; the gateway does not route them.
+
+paths:
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      operationId: register
+      security: []
+      summary: Register
+      description: Creates a `USER` account. Rate limited per client address and per email.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string, maxLength: 150, example: Demo User }
+                email: { type: string, format: email, maxLength: 255, example: user@example.com }
+                password:
+                  type: string
+                  minLength: 8
+                  description: At most 72 bytes, because bcrypt ignores the rest.
+                  example: password123
+      responses:
+        '201':
+          description: Account created
+          headers: { X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409':
+          description: '`EMAIL_TAKEN`: an account with this email already exists'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { error: { code: EMAIL_TAKEN, message: This email is already registered, details: {} } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      security: []
+      summary: Log in and receive a JWT
+      description: Rate limited per client address and per email.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, maxLength: 255, example: user@example.com }
+                password: { type: string, maxLength: 255, example: password123 }
+      responses:
+        '200':
+          description: Logged in
+          headers: { X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [access_token, token_type, expires_in, user]
+                    properties:
+                      access_token: { type: string, description: RS256 JWT }
+                      token_type: { type: string, const: Bearer }
+                      expires_in: { type: integer, description: Lifetime in seconds, example: 3600 }
+                      user: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: '`INVALID_CREDENTIALS`: unknown email or wrong password'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example: { error: { code: INVALID_CREDENTIALS, message: Email or password is incorrect, details: {} } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      operationId: me
+      summary: Current user
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: The user the token belongs to
+          headers: { X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /health:
+    get:
+      tags: [Health]
+      operationId: health
+      security: []
+      summary: Process is alive
+      servers:
+        - url: http://auth-service:8000
+          description: Docker network only
+      responses:
+        '200': { $ref: '#/components/responses/Healthy' }
+
+  /ready:
+    get:
+      tags: [Health]
+      operationId: ready
+      security: []
+      summary: The database is reachable
+      servers:
+        - url: http://auth-service:8000
+          description: Docker network only
+      responses:
+        '200': { $ref: '#/components/responses/Healthy' }
+        '503': { $ref: '#/components/responses/NotReady' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: 1–64 characters of `A-Z a-z 0-9 . _ -`. The gateway generates one if it is missing or invalid.
+      schema: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
+
+  headers:
+    CorrelationId:
+      description: The correlation id of the request, generated by the gateway when the client sent none.
+      schema: { type: string }
+
+  schemas:
+    User:
+      type: object
+      required: [id, name, email, role]
+      properties:
+        id: { type: integer, format: int64, example: 1001 }
+        name: { type: string, example: Demo User }
+        email: { type: string, format: email, example: user@example.com }
+        role: { type: string, enum: [USER, ADMIN] }
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { type: string, example: VALIDATION_ERROR }
+            message: { type: string }
+            details:
+              type: object
+              description: Field name → problem, for validation errors. Empty otherwise.
+              additionalProperties: true
+
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+
+  responses:
+    ValidationError:
+      description: '`VALIDATION_ERROR`: malformed request or a field failed validation'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example: { error: { code: VALIDATION_ERROR, message: The request is invalid, details: { email: [The email field is required.] } } }
+    Unauthenticated:
+      description: '`UNAUTHENTICATED`: missing, expired or invalid token'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    TooManyRequests:
+      description: '`TOO_MANY_REQUESTS`: too many attempts from this address or for this email'
+      headers:
+        Retry-After:
+          description: Seconds to wait before trying again
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    InternalError:
+      description: '`INTERNAL_ERROR`: unexpected error'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    ServiceUnavailable:
+      description: '`SERVICE_UNAVAILABLE`: returned by the gateway when the service is down or too slow (also 502 and 504)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Healthy:
+      description: OK
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Status' }
+          example: { status: ok }
+    NotReady:
+      description: A dependency is unreachable
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Status' }
+          example: { status: unavailable }
