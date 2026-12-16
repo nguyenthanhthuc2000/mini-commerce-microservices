@@ -18,8 +18,8 @@ Scenarios that must exist: `docs/roadmap.md` §5. Use `/verify-consistency` to r
 | Unit | next to code (`*_test.go`, `*.test.ts`), `tests/Unit` | none; pure logic only |
 | Repository / consumer | Go `internal/**` tests with build tag `integration` | real Postgres (testcontainers), real RabbitMQ when testing AMQP |
 | Feature (Laravel) | `tests/Feature` | real MySQL |
-| End-to-end | `tests/integration/` at repo root | full `docker compose` stack |
-| Load | `tests/load/` (k6) | full stack |
+| End-to-end | `tests/integration/` at repo root (Go); stops and starts containers | full `docker compose` stack |
+| Load | `tests/load/` (k6 script), `tests/integration/load_test.go` (setup and checks, build tag `load`) | full stack; k6 runs in Docker |
 
 ## Rules
 

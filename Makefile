@@ -10,7 +10,7 @@ define in_services
 	done
 endef
 
-.PHONY: up down logs migrate seed lint test
+.PHONY: up down logs status migrate seed lint test test-integration test-last-item test-load
 
 up:
 	docker compose up -d --build --wait
@@ -20,6 +20,10 @@ down:
 
 logs:
 	docker compose logs -f --tail=100
+
+# Where events are waiting: outbox, queues, DLQ
+status:
+	./infrastructure/scripts/status.sh
 
 migrate:
 	docker compose run --rm auth-migrate
@@ -32,6 +36,7 @@ seed:
 	./infrastructure/scripts/seed.sh
 
 lint:
+	cd tests/integration && golangci-lint run --build-tags=load ./...
 	$(call in_services,$(GO_SERVICES),go.mod,golangci-lint run ./...)
 	$(call in_services,$(LARAVEL_SERVICES),composer.json,composer lint)
 	@if [ -f frontend/web-app/package.json ]; then set -ex; cd frontend/web-app; npm run lint; npm run typecheck; npm run format:check; \
@@ -43,3 +48,15 @@ test:
 	$(call in_services,$(LARAVEL_SERVICES),composer.json,php artisan test)
 	@if [ -f frontend/web-app/package.json ]; then set -ex; cd frontend/web-app; npm test; \
 	else echo "==> web-app: not created yet, skipped"; fi
+
+# End-to-end tests against the running stack. They stop and start its containers.
+test-integration: seed
+	cd tests/integration && go test -count=1 -timeout 15m -v ./...
+
+# 1000 concurrent orders for the last unit (docs/roadmap.md 5.1). k6 runs in Docker.
+test-last-item: seed
+	cd tests/integration && go test -count=1 -timeout 10m -v -tags=load -run '^TestLoad_LastItem$$' ./...
+
+# The last item, its variants, 3 Inventory and 2 Order replicas, and deployments under load
+test-load: seed
+	cd tests/integration && go test -count=1 -timeout 20m -v -tags=load -run '^TestLoad_' ./...

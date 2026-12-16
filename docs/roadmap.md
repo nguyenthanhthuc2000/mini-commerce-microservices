@@ -65,7 +65,7 @@ How to use it:
   **Done when:** both files exist and `git status` does not list them.
 - [x] **1.5 Gateway.** Nginx ≥ 1.27.3: routing, `/internal/` blocked, `X-Correlation-ID`, upstream DNS re-resolution, JSON error pages.
   **Done when:** `/internal/products` returns `404`; a path whose upstream is down returns the JSON `SERVICE_UNAVAILABLE` error; an invalid `X-Correlation-ID` is replaced.
-- [ ] **1.6 Tooling.** Install golangci-lint v2 and k6; `Makefile` with `up`, `down`, `logs`, `lint`, `test`. Decide how the debug ports of Order and Inventory work with `--scale` (for example, publish them only in an override file) and update the README.
+- [x] **1.6 Tooling.** Install golangci-lint v2 (k6 runs in Docker); `Makefile` with `up`, `down`, `logs`, `lint`, `test`. Decide how the debug ports of Order and Inventory work with `--scale` (for example, publish them only in an override file) and update the README.
   **Done when:** every target runs, skipping services that do not exist yet.
 
 **Deliverable:** one command starts all infrastructure from a clean state.
@@ -174,7 +174,7 @@ How to use it:
   **Done when:** a test shows unpublished rows are never deleted.
 - [x] **8.4 Manual walkthrough.** HTTP file (`tests/manual/walkthrough.http`) covering success, insufficient stock, cancel, Product down, Inventory down.
   **Done when:** each result matches [architecture.md §10](architecture.md#10-failure-scenarios) and the invariants hold.
-- [ ] **8.5 CI.** Lint and tests as a separate job per service, Go with `-race -tags=integration`.
+- [ ] **8.5 CI.** Lint and tests as a separate job per service, Go with `-race -tags=integration`. The workflow is written but has never run: GitHub Actions is locked for this account, so run `make lint test` locally.
   **Done when:** a push runs the jobs, and a deliberately broken event field makes one fail.
 
 **Deliverable:** stable backend MVP with create, confirm, reject and cancel.
@@ -211,37 +211,37 @@ Keep the styling simple; the learning goals are in the backend.
 
 Days 6–8 tested each mechanism alone. These steps test the running system.
 
-- [ ] **11.1 End-to-end suite.** `make test-integration`: success, insufficient stock, cancel, duplicate request.
+- [x] **11.1 End-to-end suite.** `make test-integration`: success, insufficient stock, cancel, duplicate request.
   **Done when:** it passes twice in a row without cleaning the databases.
-- [ ] **11.2 Duplicates and ordering.** Republish an event; deliver `order.cancelled` first.
+- [x] **11.2 Duplicates and ordering.** Republish an event; deliver `order.cancelled` first.
   **Done when:** stock and order status stay correct.
-- [ ] **11.3 RabbitMQ restart** while orders are being created.
+- [x] **11.3 RabbitMQ restart** while orders are being created.
   **Done when:** requests still return `202` and no order stays `PENDING`.
-- [ ] **11.4 Service outages.** Stop Product, then Inventory, then each database.
+- [x] **11.4 Service outages.** Stop Product, then Inventory, then each database.
   **Done when:** each behaves as in [architecture.md §10](architecture.md#10-failure-scenarios).
 
 **Deliverable:** messaging survives duplicates, reordering and restarts.
 
 #### Day 12 — Load, scaling, deployment
 
-- [ ] **12.1 Last item.** Script and `make test-last-item` (section 5.1).
+- [x] **12.1 Last item.** Script and `make test-last-item` (section 5.1).
   **Done when:** every expectation in 5.1 is met, twice in a row.
-- [ ] **12.2 Tuning.** Connection pools, prefetch, Nginx, php-fpm; record the numbers before and after.
+- [x] **12.2 Tuning.** Connection pools, prefetch, Nginx, php-fpm; record the numbers before and after.
   **Done when:** each change is backed by a measurement.
-- [ ] **12.3 Scaling.** `docker compose up -d --scale inventory-service=3 --scale order-service=2`.
+- [x] **12.3 Scaling.** `docker compose up -d --scale inventory-service=3 --scale order-service=2`.
   **Done when:** 12.1 gives the same result.
-- [ ] **12.4 Variants.** Section 5.2.
+- [x] **12.4 Variants.** Section 5.2.
   **Done when:** every row of the table passes.
-- [ ] **12.5 Deploy under load.** Redeploy `order-service`, then `inventory-service` ([architecture.md §11](architecture.md#11-deploying-one-service)).
+- [x] **12.5 Deploy under load.** Redeploy `order-service`, then `inventory-service` ([architecture.md §11](architecture.md#11-deploying-one-service)).
   **Done when:** no order is lost and there are no lasting `502` responses.
 
 **Deliverable:** 1000 concurrent orders, no overselling, consistent data.
 
 #### Day 13 — Observability and documentation
 
-- [ ] **13.1 Trace one order.** `correlation_id` in the logs of every service.
+- [x] **13.1 Trace one order.** `correlation_id` in the logs of every service.
   **Done when:** one `grep` shows the path from HTTP through both consumers.
-- [ ] **13.2 See the backlog.** A `make status` target printing queue sizes, DLQ sizes and unpublished outbox rows.
+- [x] **13.2 See the backlog.** A `make status` target printing queue sizes, DLQ sizes and unpublished outbox rows.
   **Done when:** it shows messages piling up while Inventory is stopped.
 - [ ] **13.3 README.** How to run, test and debug.
   **Done when:** every command in it has been run as written.
@@ -291,39 +291,7 @@ Every run uses its own `RUN_ID` and its own product, so it can be repeated witho
 - As admin, adjust its stock by `delta = 1` through the API, giving `available = 1, reserved = 0`.
 - Generate `tests/load/tokens.json` with `php artisan load-test:tokens` in `auth-service`: one token for each of the 100 seeded users. Do not log in through the API: bcrypt is slow and login is rate-limited.
 
-**Load** — `tests/load/last-item.js` (k6):
-
-```js
-import http from 'k6/http';
-import { check } from 'k6';
-
-export const options = {
-  scenarios: {
-    burst: { executor: 'shared-iterations', vus: 1000, iterations: 1000, maxDuration: '60s' },
-  },
-};
-
-const tokens = JSON.parse(open('./tokens.json'));
-const { RUN_ID, PRODUCT_ID } = __ENV;
-if (!RUN_ID || !PRODUCT_ID) throw new Error('RUN_ID and PRODUCT_ID are required');
-
-export default function () {
-  const res = http.post(
-    'http://localhost/api/orders',
-    JSON.stringify({ items: [{ product_id: Number(PRODUCT_ID), quantity: 1 }] }),
-    {
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${tokens[__VU % tokens.length]}`,
-        'Idempotency-Key': `last-item-${RUN_ID}-${__VU}-${__ITER}`,
-      },
-    },
-  );
-  check(res, { 'accepted or overloaded': (r) => r.status === 202 || r.status === 503 });
-}
-```
-
-Run it with `k6 run -e RUN_ID=... -e PRODUCT_ID=... tests/load/last-item.js`.
+**Load** — `tests/load/orders.js` (k6, run from the `grafana/k6` image inside the Compose network): 1000 virtual users send one order each, with their own `Idempotency-Key`. Only `202` and `503` are accepted answers.
 
 **Wait** until all of these hold in two checks 5 seconds apart (RabbitMQ statistics lag a little), with a 120s limit:
 
@@ -362,7 +330,7 @@ SELECT count(*) FROM outbox_events WHERE published_at IS NULL;
 
 `503` responses from overload are acceptable; those requests create no order. The test checks **consistency**, not 1000/1000 successes.
 
-Wrap all of this in `make test-last-item`.
+`make test-last-item` does all of this (`tests/integration/load_test.go`).
 
 ### 5.2. Variants
 
@@ -373,6 +341,8 @@ Wrap all of this in `make test-last-item`.
 | Restart RabbitMQ mid-run | Still `202`; the outbox catches up; same final result as 5.1 |
 | Stock = 10, 1000 orders of 1–3 units each | Total reserved ≤ 10, `available + reserved = 10`, DB invariants hold |
 | `--scale inventory-service=3` | Same result as 5.1 |
+
+`make test-load` runs 5.1, every variant, and a deployment of both Go services under load. The restart variants send 3000 orders from 200 users, so that the restart happens during the run.
 
 ### 5.3. Go exercises
 
@@ -385,6 +355,21 @@ Wrap all of this in `make test-last-item`.
 | `order.cancelled` arrives before `order.created` | Message ordering, tombstones |
 | DB connection lost while consuming | Pausing the consumer, redelivery |
 | `SIGTERM` while handling a message | Graceful shutdown |
+
+### 5.4. Tuning measurements
+
+10,000 orders of 1 unit from 200 parallel users, three runs per setting, everything on one 8-CPU Docker host (2026-12-16). Backlog = time from the last response until no order is `PENDING`.
+
+| Setting | Accepted orders/s | p95 | Backlog |
+|---|---|---|---|
+| Baseline: pool 20, prefetch 10, php-fpm 20 children | 1110–1190 | 205–227 ms | 8.4–8.6 s |
+| Order pool 40 | 1050–1160 | 215–251 ms | 6.5–6.7 s |
+| php-fpm 40 children | 1150–1220 | 209–218 ms | 7.1–7.7 s |
+| php-fpm static, 20 children | 1090–1110 | 215–228 ms | 6.2–6.6 s |
+| Baseline again, before and after prefetch 20 | 1090–1180 | 211–227 ms | 7.1–7.9 s |
+| Prefetch 20 (two rounds) | 1020–1110 | 227–262 ms | 8.6–11.0 s |
+
+No setting was changed. None accepts orders faster. The backlog of the baseline itself moves between 7.1 and 8.6 s, so the gains of the pool and php-fpm settings, measured in one round each, are not proven. Prefetch 20 was slower in both rounds. Nginx was not varied.
 
 ## 6. Definition of Done
 

@@ -10,17 +10,15 @@ Scenario details: `docs/roadmap.md` §5.1. Pass/fail is decided by SQL, not by H
 ## 1. Preconditions
 
 - `docker compose ps`: every service healthy. If not, stop and report which one is failing (with `docker compose logs --tail=50 <service>`).
-- `k6` is installed. If it is not, ask the user to install it; do not install it yourself.
+- k6 runs from its Docker image, nothing to install.
 
 ## 2. Run
 
-If `make test-last-item` exists, run it. Otherwise:
-
-1. Set up a new `RUN_ID`, a new product with stock 1, and `tokens.json` as described in `docs/roadmap.md` §5.1. Never reuse a product or `RUN_ID`: old idempotency keys return old orders.
-2. `k6 run -e RUN_ID=... -e PRODUCT_ID=... tests/load/last-item.js`; record the number of `202` and `503` responses.
-3. Wait, with a 120s timeout, until two checks 5 seconds apart both show: 0 messages in `inventory.order-events`, `order.inventory-events` and both `.retry` queues (RabbitMQ Management API on port 15672, credentials from `.env`); 0 unpublished outbox rows in both databases; 0 `PENDING` orders for the product.
+`make test-last-item`. It creates a product with stock 1, sends 1000 orders, waits until the system is idle, and checks everything in the table below. `make test-load` adds the variants of `docs/roadmap.md` §5.2. The log shows the k6 numbers.
 
 ## 3. Checks
+
+The test runs these itself; use them to investigate a failure.
 
 ```sql
 -- order_db (:product_id = PRODUCT_ID of this run)

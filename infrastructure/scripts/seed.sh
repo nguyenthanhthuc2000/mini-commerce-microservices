@@ -12,7 +12,8 @@ docker compose exec -T product-service php artisan db:seed --force
 
 json() { docker compose exec -T product-service php -r "\$d = json_decode(stream_get_contents(STDIN), true); $1"; }
 
-token="$(curl -sSf -H 'Content-Type: application/json' \
+# --retry waits when the login rate limit is reached (429 with Retry-After)
+token="$(curl -sSf --retry 3 -H 'Content-Type: application/json' \
   -d '{"email":"admin@example.com","password":"password123"}' "$api/auth/login" | json 'echo $d["data"]["access_token"];')"
 ids="$(curl -sSf "$api/products?per_page=50" | json 'echo implode(",", array_column($d["data"], "id"));')"
 empty="$(curl -sSf "$api/inventory/stocks?product_ids=$ids" |
