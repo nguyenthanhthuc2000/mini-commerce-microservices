@@ -63,6 +63,27 @@ final class ProductTest extends TestCase
         }
     }
 
+    public function test_admins_see_inactive_products_too(): void
+    {
+        $active = $this->product('One');
+        $inactive = $this->product('Hidden', ProductStatus::Inactive);
+
+        $this->asAdmin('GET', '/api/admin/products')->assertOk()->assertJsonPath('meta', ['page' => 1, 'per_page' => 20, 'total' => 2])
+            ->assertJsonPath('data.0.id', $inactive->id)->assertJsonPath('data.0.status', 'INACTIVE')->assertJsonPath('data.1.id', $active->id);
+        $this->asAdmin('GET', '/api/admin/products?status=ACTIVE')->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $active->id);
+        $this->asAdmin('GET', '/api/admin/products?search=sku-hid')->assertOk()->assertJsonPath('meta.total', 1);
+        $this->asAdmin('GET', '/api/admin/products?search=%25')->assertOk()->assertJsonPath('meta.total', 0);
+        $this->asAdmin('GET', '/api/admin/products?status=OTHER')->assertBadRequest()->assertJsonPath('error.code', 'VALIDATION_ERROR');
+        $this->asAdmin('GET', "/api/admin/products/{$inactive->id}")->assertOk()->assertJsonPath('data.name', 'Hidden');
+        $this->asAdmin('GET', '/api/admin/products/999999')->assertNotFound();
+
+        foreach (['/api/admin/products', "/api/admin/products/{$inactive->id}"] as $path) {
+            $this->withToken($this->token('USER'))->getJson($path)->assertForbidden()->assertJsonPath('error.code', 'FORBIDDEN');
+            $this->flushHeaders();
+            $this->getJson($path)->assertUnauthorized();
+        }
+    }
+
     public function test_categories(): void
     {
         $id = $this->category()->id;

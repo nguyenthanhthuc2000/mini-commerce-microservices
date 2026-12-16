@@ -1,25 +1,20 @@
 import { type SubmitEvent, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorMessage } from '@/components/ErrorMessage';
 import { Pagination } from '@/components/Pagination';
 import { formatMoney } from '@/lib/format';
+import { positiveInt, useUrlFilters } from '@/lib/urlFilters';
 
 import { useCategories, useProducts, useStocks } from './hooks';
 import { CategoryArt, ProductArt } from './ProductArt';
 import { StockLabel } from './StockLabel';
 
-function positiveInt(value: string | null): number | null {
-  const n = Number(value);
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
-}
-
 export function ProductsPage() {
-  const [params, setParams] = useSearchParams();
+  const { params, page, update } = useUrlFilters();
   const search = params.get('search') ?? '';
   const categoryId = positiveInt(params.get('category'));
-  const page = positiveInt(params.get('page')) ?? 1;
   const [draft, setDraft] = useState(search);
 
   const categories = useCategories();
@@ -27,16 +22,6 @@ export function ProductsPage() {
   const items = products.data?.data ?? [];
   const stocks = useStocks(items.map((product) => product.id));
 
-  const update = (changes: Record<string, string>) => {
-    setParams((current) => {
-      const next = new URLSearchParams(current);
-      for (const [name, value] of Object.entries({ page: '', ...changes })) {
-        if (value === '') next.delete(name);
-        else next.set(name, value);
-      }
-      return next;
-    });
-  };
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     update({ search: draft.trim() });

@@ -1,25 +1,9 @@
 import type { Order, OrderStatus } from '@/types/api';
 
-interface Display {
-  label: string;
-  tone: string;
-}
-
-function display(status: OrderStatus): Display {
-  switch (status) {
-    case 'PENDING':
-      return { label: 'Processing', tone: 'warn' };
-    case 'CONFIRMED':
-      return { label: 'Confirmed', tone: 'good' };
-    case 'REJECTED':
-      return { label: 'Rejected', tone: 'bad' };
-    case 'CANCELLED':
-      return { label: 'Cancelled', tone: 'muted' };
-  }
-}
+import { statusDisplay } from './statusDisplay';
 
 export function StatusLabel({ status }: { status: OrderStatus }) {
-  const { label, tone } = display(status);
+  const { label, tone } = statusDisplay(status);
   return <strong className={`pill ${tone}`}>{label}</strong>;
 }
 

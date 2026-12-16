@@ -31,6 +31,9 @@ type OrderService interface {
 	Get(ctx context.Context, userID int64, id uuid.UUID) (*model.Order, error)
 	Cancel(ctx context.Context, userID int64, id uuid.UUID) (*model.Order, error)
 	List(ctx context.Context, userID int64, page, perPage int) ([]model.Order, int64, error)
+	// For admins: the orders of every user. An empty status means all of them.
+	GetAny(ctx context.Context, id uuid.UUID) (*model.Order, error)
+	ListAll(ctx context.Context, status model.OrderStatus, page, perPage int) ([]model.Order, int64, error)
 }
 
 type orderHandler struct{ orders OrderService }
@@ -152,10 +155,8 @@ func respondOrder(c *gin.Context, use func(context.Context, int64, uuid.UUID) (*
 }
 
 func (h orderHandler) list(c *gin.Context) {
-	page, pageOK := queryInt(c, "page", 1, maxPage)
-	perPage, perPageOK := queryInt(c, "per_page", defaultPerPage, maxPerPage)
-	if !pageOK || !perPageOK {
-		respondInvalid(c, map[string]any{"page": "must be at least 1", "per_page": fmt.Sprintf("must be between 1 and %d", maxPerPage)})
+	page, perPage, ok := pagination(c)
+	if !ok {
 		return
 	}
 	orders, total, err := h.orders.List(c.Request.Context(), middleware.CurrentUser(c).ID, page, perPage)
@@ -168,6 +169,17 @@ func (h orderHandler) list(c *gin.Context) {
 		data[i] = toResponse(&orders[i])
 	}
 	c.JSON(http.StatusOK, gin.H{"data": data, "meta": gin.H{"page": page, "per_page": perPage, "total": total}})
+}
+
+// pagination reads page and per_page. It answers with 400 and returns false if they are invalid.
+func pagination(c *gin.Context) (page, perPage int, ok bool) {
+	page, pageOK := queryInt(c, "page", 1, maxPage)
+	perPage, perPageOK := queryInt(c, "per_page", defaultPerPage, maxPerPage)
+	if !pageOK || !perPageOK {
+		respondInvalid(c, map[string]any{"page": "must be at least 1", "per_page": fmt.Sprintf("must be between 1 and %d", maxPerPage)})
+		return 0, 0, false
+	}
+	return page, perPage, true
 }
 
 func queryInt(c *gin.Context, name string, fallback, limit int) (int, bool) {

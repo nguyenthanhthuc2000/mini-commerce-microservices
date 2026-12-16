@@ -41,6 +41,10 @@ export const signIn = () => {
   useAuth.getState().signIn(session.access_token, user);
 };
 
+export const signInAsAdmin = () => {
+  useAuth.getState().signIn('admin-token', { ...user, id: 1, name: 'Admin', role: 'ADMIN' });
+};
+
 export const failure = (code: string) => ({ error: { code, message: code, details: {} } });
 
 /** The real application, with only the network replaced. */

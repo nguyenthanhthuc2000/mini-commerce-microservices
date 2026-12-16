@@ -35,6 +35,10 @@ func respondUnauthenticated(c *gin.Context) {
 	respondError(c, http.StatusUnauthorized, "UNAUTHENTICATED", "A valid access token is required", nil)
 }
 
+func respondForbidden(c *gin.Context) {
+	respondError(c, http.StatusForbidden, "FORBIDDEN", "You are not allowed to do this", nil)
+}
+
 func respondNotFound(c *gin.Context) {
 	respondError(c, http.StatusNotFound, "NOT_FOUND", "Resource not found", nil)
 }

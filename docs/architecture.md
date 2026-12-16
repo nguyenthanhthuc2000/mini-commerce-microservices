@@ -225,7 +225,7 @@ Any DB error rolls back the whole transaction, including `processed_events`. A t
 - Access tokens live 60 minutes with no blacklist. Logout = the client discards the token. This is a deliberate trade-off for the demo; a real system should use short access tokens plus a refresh token in an `HttpOnly` cookie.
 - The frontend keeps the token in memory + `sessionStorage`; never store passwords or sensitive data.
 - Nginx returns `404` for every external `/internal/*` path. `/internal/*` endpoints are reachable only inside the Docker network.
-- Write endpoints of Product and Inventory require `role = ADMIN`.
+- Write endpoints of Product and Inventory, and everything under `/api/admin/`, require `role = ADMIN`. The web app hides the admin pages from customers, but only the services enforce the role.
 
 ## 9. Observability
 

@@ -158,6 +158,11 @@ func (r *Repository) FindForUser(ctx context.Context, db DBTX, userID int64, id 
 	return r.findOne(ctx, db, selectOrder+`WHERE user_id = $1 AND id = $2`, userID, id)
 }
 
+// FindAny returns an order of any user, or model.ErrOrderNotFound.
+func (r *Repository) FindAny(ctx context.Context, db DBTX, id uuid.UUID) (*model.Order, error) {
+	return r.findOne(ctx, db, selectOrder+`WHERE id = $1`, id)
+}
+
 func (r *Repository) findOne(ctx context.Context, db DBTX, sql string, args ...any) (*model.Order, error) {
 	orders, err := r.findMany(ctx, db, sql, args...)
 	if err != nil {
@@ -177,6 +182,22 @@ func (r *Repository) ListForUser(ctx context.Context, db DBTX, userID int64, lim
 	}
 	orders, err := r.findMany(ctx, db,
 		selectOrder+`WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`, userID, limit, offset)
+	return orders, total, err
+}
+
+// ListAll returns one page of the orders of all users, newest first, and the total count. An empty
+// status means every status.
+func (r *Repository) ListAll(ctx context.Context, db DBTX, status model.OrderStatus, limit, offset int) ([]model.Order, int64, error) {
+	filter, args := "", []any{}
+	if status != "" {
+		filter, args = `WHERE status = $1 `, []any{string(status)}
+	}
+	var total int64
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM orders `+filter, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count orders: %w", err)
+	}
+	page := fmt.Sprintf(`ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d`, len(args)+1, len(args)+2)
+	orders, err := r.findMany(ctx, db, selectOrder+filter+page, append(args, limit, offset)...)
 	return orders, total, err
 }
 

@@ -21,6 +21,7 @@ export function Layout() {
           {user ? (
             <>
               <span className="user-name">{user.name}</span>
+              {user.role === 'ADMIN' && <NavLink to="/admin">Admin</NavLink>}
               <NavLink to="/orders">My orders</NavLink>
               <button type="button" className="link-button" onClick={signOut}>
                 Log out

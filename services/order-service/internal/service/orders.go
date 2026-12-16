@@ -42,6 +42,8 @@ type Repository interface {
 	FindByIdempotencyKey(ctx context.Context, db repository.DBTX, userID int64, key string) (*model.Order, error)
 	FindForUser(ctx context.Context, db repository.DBTX, userID int64, id uuid.UUID) (*model.Order, error)
 	ListForUser(ctx context.Context, db repository.DBTX, userID int64, limit, offset int) ([]model.Order, int64, error)
+	FindAny(ctx context.Context, db repository.DBTX, id uuid.UUID) (*model.Order, error)
+	ListAll(ctx context.Context, db repository.DBTX, status model.OrderStatus, limit, offset int) ([]model.Order, int64, error)
 }
 
 // Catalog looks products up in the Product Service.
@@ -103,6 +105,17 @@ func (s *Orders) Get(ctx context.Context, userID int64, id uuid.UUID) (*model.Or
 // List returns one page of the user's orders and the total count.
 func (s *Orders) List(ctx context.Context, userID int64, page, perPage int) ([]model.Order, int64, error) {
 	return s.repo.ListForUser(ctx, s.db, userID, perPage, (page-1)*perPage)
+}
+
+// GetAny returns an order of any user. For admins only.
+func (s *Orders) GetAny(ctx context.Context, id uuid.UUID) (*model.Order, error) {
+	return s.repo.FindAny(ctx, s.db, id)
+}
+
+// ListAll returns one page of all orders with the status, or of all orders if it is empty, and
+// the total count. For admins only.
+func (s *Orders) ListAll(ctx context.Context, status model.OrderStatus, page, perPage int) ([]model.Order, int64, error) {
+	return s.repo.ListAll(ctx, s.db, status, perPage, (page-1)*perPage)
 }
 
 func (s *Orders) existing(ctx context.Context, userID int64, key, hash string) (*model.Order, error) {

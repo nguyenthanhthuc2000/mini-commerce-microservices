@@ -124,7 +124,9 @@ main > h1 {
 
 button,
 .button,
-input {
+input,
+select,
+textarea {
   min-height: 2.75rem;
   border: 1px solid #838ba3;
   border-radius: var(--radius-small);
@@ -193,9 +195,20 @@ button.link-button:hover:not(:disabled) {
   text-decoration: underline;
 }
 
-input {
+input,
+select,
+textarea {
   width: 100%;
   padding: 0.5rem 0.85rem;
+}
+
+textarea {
+  resize: vertical;
+}
+
+input:disabled {
+  background: var(--tile);
+  color: var(--muted);
 }
 
 label {
@@ -752,6 +765,95 @@ th {
   white-space: nowrap;
 }
 
+/* Admin */
+
+.tabs {
+  display: flex;
+  gap: 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs a {
+  padding-block: 0.6rem;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.tabs a:hover {
+  color: var(--ink);
+}
+
+.tabs a.active {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.tabs + .stack {
+  padding-top: 1.5rem;
+}
+
+.filter {
+  display: flex;
+  gap: 0.5rem;
+  width: min(100%, 24rem);
+}
+
+.admin-table td:first-child {
+  min-width: 13rem;
+}
+
+.admin-table td > .muted {
+  display: block;
+  font-size: 0.9rem;
+}
+
+.admin-table .pill,
+.admin-table .stock {
+  white-space: nowrap;
+}
+
+.admin-table .pill {
+  display: block;
+}
+
+.table-scroll[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.form {
+  display: grid;
+  gap: 1.25rem;
+  width: 100%;
+}
+
+.edit-product {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22rem;
+  align-items: start;
+  gap: clamp(1.5rem, 4vw, 3rem);
+  width: 100%;
+}
+
+.panel {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 1.5rem;
+  border-radius: var(--radius);
+  background: var(--tile);
+}
+
+.panel h2 {
+  font-size: 1.15rem;
+}
+
+.panel .pill.muted {
+  background: var(--surface);
+}
+
 /* Login and register */
 
 .auth-form {
@@ -764,7 +866,8 @@ th {
 @media (width < 48rem) {
   .hero,
   .detail,
-  .cart {
+  .cart,
+  .edit-product {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -803,6 +906,47 @@ th {
   .order-line .price {
     grid-column: 1 / -1;
     text-align: left;
+  }
+}
+
+/* Each admin table row becomes a small block, so nothing is hidden behind scrolling */
+@media (width < 48rem) {
+  .admin-table,
+  .admin-table tbody,
+  .admin-table td {
+    display: block;
+  }
+
+  .admin-table thead {
+    display: none;
+  }
+
+  .admin-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1rem;
+    padding-block: 0.9rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .admin-table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .admin-table td:first-child {
+    width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-table .number {
+    margin-left: auto;
+    font-weight: 700;
+  }
+
+  .admin-table .customer::before {
+    content: 'Customer ';
   }
 }
 

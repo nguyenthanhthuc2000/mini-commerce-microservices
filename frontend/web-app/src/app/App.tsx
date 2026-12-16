@@ -1,7 +1,15 @@
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Link, Route, Routes } from 'react-router';
+import { Link, Navigate, Route, Routes } from 'react-router';
 
-import { GuestOnly, LoginPage, RegisterPage, RequireAuth } from '@/features/auth';
+import {
+  AdminLayout,
+  AdminOrderPage,
+  AdminOrdersPage,
+  AdminProductsPage,
+  EditProductPage,
+  NewProductPage,
+} from '@/features/admin';
+import { GuestOnly, LoginPage, RegisterPage, RequireAdmin, RequireAuth } from '@/features/auth';
 import { CartPage, OrderPage, OrdersPage } from '@/features/orders';
 import { ProductPage, ProductsPage } from '@/features/products';
 
@@ -22,6 +30,16 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
           <Route element={<RequireAuth />}>
             <Route path="orders" element={<OrdersPage />} />
             <Route path="orders/:id" element={<OrderPage />} />
+            <Route path="admin" element={<RequireAdmin />}>
+              <Route element={<AdminLayout />}>
+                <Route index element={<Navigate to="products" replace />} />
+                <Route path="products" element={<AdminProductsPage />} />
+                <Route path="products/new" element={<NewProductPage />} />
+                <Route path="products/:id" element={<EditProductPage />} />
+                <Route path="orders" element={<AdminOrdersPage />} />
+                <Route path="orders/:id" element={<AdminOrderPage />} />
+              </Route>
+            </Route>
           </Route>
           <Route
             path="*"
