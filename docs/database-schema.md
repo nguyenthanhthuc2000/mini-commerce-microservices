@@ -81,6 +81,9 @@ CREATE TABLE orders (
 
 CREATE INDEX idx_orders_user_created ON orders (user_id, created_at DESC);
 CREATE INDEX idx_orders_pending      ON orders (created_at) WHERE status = 'PENDING';
+-- Admin list: all orders, and by status
+CREATE INDEX idx_orders_created        ON orders (created_at DESC, id DESC);
+CREATE INDEX idx_orders_status_created ON orders (status, created_at DESC, id DESC);
 
 CREATE TABLE order_items (
     id           UUID PRIMARY KEY,

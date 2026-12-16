@@ -20,6 +20,9 @@ const (
 	userKey  = "user"
 )
 
+// RoleAdmin is the role allowed to read the orders of every customer.
+const RoleAdmin = "ADMIN"
+
 // User is the caller, taken from a verified token.
 type User struct {
 	ID   int64
@@ -59,6 +62,18 @@ func Authenticate(key *rsa.PublicKey, deny func(*gin.Context)) gin.HandlerFunc {
 			return
 		}
 		c.Set(userKey, user)
+		c.Next()
+	}
+}
+
+// RequireRole lets only one role through. Use it only behind Authenticate.
+func RequireRole(role string, deny func(*gin.Context)) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if CurrentUser(c).Role != role {
+			deny(c)
+			c.Abort()
+			return
+		}
 		c.Next()
 	}
 }

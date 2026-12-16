@@ -2,9 +2,10 @@ import { Link, useParams } from 'react-router';
 
 import { ErrorMessage } from '@/components/ErrorMessage';
 import { Loading } from '@/components/Loading';
-import { formatDateTime, formatMoney } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 
 import { useCancelOrder, useOrder } from './hooks';
+import { OrderItems } from './OrderItems';
 import { StatusLabel, StatusText } from './status';
 
 export function OrderPage() {
@@ -40,38 +41,7 @@ function OrderDetail({ id }: { id: string }) {
           <StatusText order={order} />
         )}
       </div>
-      <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Product</th>
-              <th scope="col" className="number unit-price">
-                Price
-              </th>
-              <th scope="col" className="number">
-                Quantity
-              </th>
-              <th scope="col" className="number">
-                Subtotal
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {order.items.map((item) => (
-              <tr key={item.product_id}>
-                <td>{item.product_name}</td>
-                <td className="number unit-price">{formatMoney(item.unit_price)}</td>
-                <td className="number">{item.quantity}</td>
-                <td className="number">{formatMoney(item.subtotal)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="total">
-        <span>Total, cash on delivery</span>
-        <strong>{formatMoney(order.total_amount)}</strong>
-      </p>
+      <OrderItems order={order} />
       {cancel.isError && <ErrorMessage error={cancel.error} />}
       {(order.status === 'PENDING' || order.status === 'CONFIRMED') && (
         <button

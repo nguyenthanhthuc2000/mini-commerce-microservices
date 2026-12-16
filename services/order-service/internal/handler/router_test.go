@@ -102,6 +102,12 @@ func (f fakeOrders) List(context.Context, int64, int, int) ([]model.Order, int64
 	panic("boom")
 }
 
+func (f fakeOrders) GetAny(context.Context, uuid.UUID) (*model.Order, error) { return nil, f.err }
+
+func (f fakeOrders) ListAll(context.Context, model.OrderStatus, int, int) ([]model.Order, int64, error) {
+	return nil, 0, f.err
+}
+
 func alwaysReady(context.Context) error { return nil }
 
 func TestAuthentication(t *testing.T) {

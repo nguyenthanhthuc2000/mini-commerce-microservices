@@ -19,6 +19,15 @@ const (
 	StatusCancelled OrderStatus = "CANCELLED"
 )
 
+// Valid reports whether s is one of the statuses above.
+func (s OrderStatus) Valid() bool {
+	switch s {
+	case StatusPending, StatusConfirmed, StatusRejected, StatusCancelled:
+		return true
+	}
+	return false
+}
+
 // RejectReason tells the customer why an order was rejected.
 type RejectReason string
 

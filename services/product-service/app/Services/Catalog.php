@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Enums\ProductStatus;
 use App\Models\Product;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -18,14 +19,35 @@ final class Catalog
     {
         $query = Product::query()->where('status', ProductStatus::Active);
         if ($search !== null && $search !== '') {
-            // The user's % and _ are ordinary characters
-            $query->where('name', 'like', '%'.addcslashes($search, '\\%_').'%');
+            $query->where('name', 'like', self::containing($search));
         }
         if ($categoryId !== null) {
             $query->where('category_id', $categoryId);
         }
 
         return $query->latest('id')->paginate($perPage, ['*'], 'page', $page);
+    }
+
+    /** @return LengthAwarePaginator<int, Product> all products, newest first; the search also covers the sku */
+    public function searchAll(?string $search, ?ProductStatus $status, int $page, int $perPage): LengthAwarePaginator
+    {
+        $query = Product::query();
+        if ($search !== null && $search !== '') {
+            $pattern = self::containing($search);
+            $query->where(static function (Builder $either) use ($pattern): void {
+                $either->where('name', 'like', $pattern)->orWhere('sku', 'like', $pattern);
+            });
+        }
+        if ($status !== null) {
+            $query->where('status', $status);
+        }
+
+        return $query->latest('id')->paginate($perPage, ['*'], 'page', $page);
+    }
+
+    public function find(int $id): Product
+    {
+        return Product::query()->findOrFail($id);
     }
 
     /** A product on sale; inactive products do not exist for the public. */
@@ -60,7 +82,7 @@ final class Catalog
     /** @param array<string, mixed> $attributes */
     public function update(int $id, array $attributes): Product
     {
-        $product = Product::query()->findOrFail($id);
+        $product = $this->find($id);
         $product->update($attributes);
 
         return $product;
@@ -70,5 +92,11 @@ final class Catalog
     public function deactivate(int $id): Product
     {
         return $this->update($id, ['status' => ProductStatus::Inactive]);
+    }
+
+    /** A LIKE pattern in which the user's % and _ are ordinary characters. */
+    private static function containing(string $text): string
+    {
+        return '%'.addcslashes($text, '\\%_').'%';
     }
 }

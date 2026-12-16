@@ -38,11 +38,16 @@ func NewRouter(orders OrderService, key *rsa.PublicKey, ready func(context.Conte
 	})
 
 	h := orderHandler{orders: orders}
-	api := r.Group("/api/orders", middleware.RequestLog(), middleware.Recovery(respondInternal),
+	authenticated := r.Group("", middleware.RequestLog(), middleware.Recovery(respondInternal),
 		middleware.Timeout(requestTimeout), middleware.Authenticate(key, respondUnauthenticated))
+	api := authenticated.Group("/api/orders")
 	api.POST("", h.create)
 	api.GET("", h.list)
 	api.GET("/:id", h.get)
 	api.POST("/:id/cancel", h.cancel)
+
+	admin := authenticated.Group("/api/admin/orders", middleware.RequireRole(middleware.RoleAdmin, respondForbidden))
+	admin.GET("", h.adminList)
+	admin.GET("/:id", h.adminGet)
 	return r
 }

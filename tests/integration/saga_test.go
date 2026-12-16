@@ -108,3 +108,25 @@ func TestCancelledBeforeCreated_ReservesNothing(t *testing.T) {
 	require.Zero(t, count(t, stockDB, `SELECT count(*) FROM inventory_reservations WHERE order_id = $1`, id))
 	requireConsistent(t)
 }
+
+func TestAdmin_SeesOrdersAndProductsOfTheWholeShop(t *testing.T) {
+	product := newProduct(t, 5)
+	placed := place(t, product, 1)
+	type owned struct {
+		order
+		UserID int64 `json:"user_id"`
+	}
+	path := "/api/admin/orders/" + placed.ID.String()
+	require.Positive(t, call[owned](t, http.StatusOK, http.MethodGet, path, admin, "", nil).UserID)
+	require.Equal(t, placed.ID, call[[]owned](t, http.StatusOK, http.MethodGet, "/api/admin/orders?per_page=1", admin, "", nil)[0].ID)
+
+	hidden := "/api/admin/products/" + itoa(product)
+	call[any](t, http.StatusOK, http.MethodDelete, "/api/products/"+itoa(product), admin, "", nil)
+	requireError(t, http.StatusNotFound, "NOT_FOUND", http.MethodGet, "/api/products/"+itoa(product), "", "", nil)
+	call[any](t, http.StatusOK, http.MethodGet, hidden, admin, "", nil)
+
+	for _, p := range []string{path, hidden, "/api/admin/orders", "/api/admin/products"} {
+		requireError(t, http.StatusForbidden, "FORBIDDEN", http.MethodGet, p, customers[0], "", nil)
+	}
+	awaitStatus(t, placed.ID, "CONFIRMED", soon)
+}

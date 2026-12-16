@@ -85,8 +85,8 @@ Paginated list:
 | Path | Upstream |
 |---|---|
 | `/api/auth/` | `auth-service` |
-| `/api/products`, `/api/categories` | `product-service` |
-| `/api/orders` | `order-service` |
+| `/api/products`, `/api/categories`, `/api/admin/products` | `product-service` |
+| `/api/orders`, `/api/admin/orders` | `order-service` |
 | `/api/inventory/` | `inventory-service` |
 | `/internal/` | **404**, never exposed |
 | `/` | frontend |
@@ -133,6 +133,8 @@ There is no logout endpoint: tokens are stateless and the client discards them (
 | POST | `/api/products` | Admin | Create |
 | PUT | `/api/products/{id}` | Admin | Update |
 | DELETE | `/api/products/{id}` | Admin | Set `INACTIVE` |
+| GET | `/api/admin/products` | Admin | List including `INACTIVE`: `search` (name or SKU), `status`, `page`, `per_page` (≤ 100) |
+| GET | `/api/admin/products/{id}` | Admin | Detail, also of an `INACTIVE` product |
 | GET | `/api/categories` | — | List categories |
 | GET | `/internal/products?ids=101,102` | Internal | Batch lookup for Order Service, max 50 ids |
 
@@ -160,7 +162,7 @@ A product in a response:
 ```
 
 - `price` is at most 1,000,000,000,000. A `sku` that is already used → `400 VALIDATION_ERROR` with `details.sku`.
-- List and detail show `ACTIVE` products only; an `INACTIVE` one → `404`.
+- The public list and detail show `ACTIVE` products only; an `INACTIVE` one → `404`. Admins see every product through `/api/admin/products`.
 - `PUT` takes the same fields without `sku` (immutable, sending it → `400`), plus an optional `status` that can make a product `ACTIVE` again.
 - `DELETE` returns the product with `status = INACTIVE`.
 
@@ -187,6 +189,8 @@ Includes `INACTIVE` products so Order can tell "does not exist" from "discontinu
 | GET | `/api/orders` | User | Current user's orders, `page`, `per_page` |
 | GET | `/api/orders/{id}` | User | Detail; another user's order → `404` |
 | POST | `/api/orders/{id}/cancel` | User | Cancel an order |
+| GET | `/api/admin/orders` | Admin | Orders of every user: `status`, `page`, `per_page` (≤ 100) |
+| GET | `/api/admin/orders/{id}` | Admin | Detail of any order |
 
 ### 5.1. Create an order
 
@@ -258,6 +262,10 @@ Idempotency:
 | `PENDING`, `CONFIRMED` | `200`, `status = CANCELLED` |
 | `CANCELLED` | `200` (idempotent) |
 | `REJECTED` | `409 ORDER_NOT_CANCELLABLE` |
+
+### 5.4. Orders for admins
+
+`GET /api/admin/orders` and `GET /api/admin/orders/{id}` use the schema of 5.1 plus `"user_id": 1001`. Newest first; an unknown `status` → `400`. They are read-only: an admin cannot cancel a customer's order. `/api/orders` stays limited to the caller's own orders, for admins as well.
 
 ## 6. Inventory Service — Go
 

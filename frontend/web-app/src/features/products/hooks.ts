@@ -1,4 +1,4 @@
-import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, type QueryClient, queryOptions, useQuery } from '@tanstack/react-query';
 
 import {
   fetchCategories,
@@ -9,20 +9,28 @@ import {
 } from './api';
 
 export const stockKey = ['stocks'] as const;
+const productsKey = ['products'] as const;
+const productKey = ['product'] as const;
 
 export const productQuery = (id: number) =>
   queryOptions({
-    queryKey: ['product', id],
+    queryKey: [...productKey, id],
     queryFn: ({ signal }) => fetchProduct(id, signal),
     staleTime: 30_000,
   });
 
 export function useProducts(filter: ProductFilter) {
   return useQuery({
-    queryKey: ['products', filter],
+    queryKey: [...productsKey, filter],
     queryFn: ({ signal }) => fetchProducts(filter, signal),
     placeholderData: keepPreviousData,
   });
+}
+
+/** Call after a product changed. */
+export function refreshCatalog(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: productsKey });
+  void queryClient.invalidateQueries({ queryKey: productKey });
 }
 
 export function useCategories() {

@@ -48,5 +48,6 @@ All workers stop cleanly on shutdown and use `FOR UPDATE SKIP LOCKED` or idempot
 
 ## Reads
 
-- `GET /api/orders` and `/{id}` always filter by `user_id` from the JWT; another user's order → `404`.
+- `GET /api/orders` and `/{id}` always filter by `user_id` from the JWT; another user's order → `404`, also for admins.
+- `GET /api/admin/orders` and `/{id}` (`RequireRole(ADMIN)`) read the orders of every user. Read-only.
 - Paginate with `page`/`per_page` (max 100), ordered by `created_at DESC`.

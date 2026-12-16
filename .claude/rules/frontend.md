@@ -17,6 +17,7 @@ src/
     products/
     cart/
     orders/
+    admin/             # only for role ADMIN; the services enforce it
   components/          # shared, presentational only, no API calls
   lib/
     http.ts            # the only axios instance

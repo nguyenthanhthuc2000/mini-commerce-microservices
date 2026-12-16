@@ -245,7 +245,9 @@ Days 6–8 tested each mechanism alone. These steps test the running system.
   **Done when:** it shows messages piling up while Inventory is stopped.
 - [ ] **13.3 README.** How to run, test and debug.
   **Done when:** every command in it has been run as written.
-- [ ] **13.4 Catch up** on unfinished steps. Only if none are left: Redis cache or circuit breaker.
+- [x] **13.4 Admin screens.** Products (create, edit, stop selling, stock) and orders of every customer, read-only.
+  **Done when:** a customer's token gets `403` on every admin endpoint.
+- [ ] **13.5 Catch up** on unfinished steps. Only if none are left: Redis cache or circuit breaker.
 
 **Deliverable:** the system can be debugged and tested by someone else.
 

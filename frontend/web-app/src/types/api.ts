@@ -39,6 +39,8 @@ export interface Product {
   status: 'ACTIVE' | 'INACTIVE';
 }
 
+export type ProductStatus = Product['status'];
+
 export interface Stock {
   product_id: number;
   available_quantity: number;
@@ -52,6 +54,11 @@ export interface OrderItem {
   unit_price: number;
   quantity: number;
   subtotal: number;
+}
+
+/** Order as admins see it. */
+export interface AdminOrder extends Order {
+  user_id: number;
 }
 
 export interface Order {

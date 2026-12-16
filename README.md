@@ -135,7 +135,7 @@ make up      # builds the images, runs the migrations, waits until everything is
 make seed    # demo accounts, products and 100 units of each product
 ```
 
-Open http://localhost and log in as `user1@example.com` (up to `user100`) or `admin@example.com`, password `password123`.
+Open http://localhost and log in as `user1@example.com` (up to `user100`) or `admin@example.com`, password `password123`. The admin manages products, stock and orders at http://localhost/admin.
 
 ## Testing
 

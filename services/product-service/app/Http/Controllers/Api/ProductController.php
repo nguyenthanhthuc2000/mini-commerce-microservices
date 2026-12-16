@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\ProductStatus;
+use App\Http\Requests\ListAllProductsRequest;
 use App\Http\Requests\ListProductsRequest;
 use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
 use App\Http\Resources\ProductResource;
+use App\Models\Product;
 use App\Services\Catalog;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 final class ProductController
 {
@@ -26,10 +30,24 @@ final class ProductController
             $request->filled('per_page') ? $request->integer('per_page') : self::DEFAULT_PER_PAGE,
         );
 
-        return new JsonResponse([
-            'data' => ProductResource::collection($page->items()),
-            'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
-        ]);
+        return $this->page($page);
+    }
+
+    /** For admins: inactive products too. */
+    public function indexAll(ListAllProductsRequest $request): JsonResponse
+    {
+        return $this->page($this->catalog->searchAll(
+            $request->filled('search') ? $request->string('search')->value() : null,
+            $request->enum('status', ProductStatus::class),
+            $request->filled('page') ? $request->integer('page') : 1,
+            $request->filled('per_page') ? $request->integer('per_page') : self::DEFAULT_PER_PAGE,
+        ));
+    }
+
+    /** For admins: an inactive product too. */
+    public function showAny(int $id): ProductResource
+    {
+        return new ProductResource($this->catalog->find($id));
     }
 
     public function show(int $id): ProductResource
@@ -56,5 +74,14 @@ final class ProductController
     public function destroy(int $id): ProductResource
     {
         return new ProductResource($this->catalog->deactivate($id));
+    }
+
+    /** @param LengthAwarePaginator<int, Product> $page */
+    private function page(LengthAwarePaginator $page): JsonResponse
+    {
+        return new JsonResponse([
+            'data' => ProductResource::collection($page->items()),
+            'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+        ]);
     }
 }
