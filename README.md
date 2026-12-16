@@ -60,6 +60,10 @@ mini-commerce-microservices/
 ├── contracts/
 │   └── events/               # one JSON sample per event version, used by contract tests
 ├── docs/
+├── tests/
+│   ├── integration/          # end-to-end and load tests of the running stack (Go)
+│   ├── load/                 # k6 script
+│   └── manual/               # walkthrough.http for the VS Code REST Client
 ├── secrets/                  # JWT keys, gitignored
 ├── .claude/
 │   ├── rules/                # per-component rules for Claude Code
@@ -122,7 +126,7 @@ docker compose up -d --scale inventory-service=3                         # scali
 
 ## Running
 
-> Work in progress following the [roadmap](docs/roadmap.md). Orders are confirmed, rejected and cancelled through RabbitMQ.
+Needs Docker. The tests also need Go 1.27, golangci-lint, PHP 8.3 with Composer, and Node.
 
 ```bash
 cp .env.example .env
@@ -133,9 +137,24 @@ make seed    # demo accounts, products and 100 units of each product
 
 Open http://localhost and log in as `user1@example.com` (up to `user100`) or `admin@example.com`, password `password123`.
 
-Tests:
+## Testing
+
+These run against the running stack and stop and start its containers. Each test creates its own products, so they can be repeated without cleaning up:
 
 ```bash
-make test-integration   # end-to-end
+make test-integration   # end-to-end: orders, duplicates, outages of every dependency (about 5 minutes)
 make test-last-item     # 1000 concurrent orders, stock of 1
+make test-load          # the same with restarts, 3 + 2 replicas, and deployments under load
 ```
+
+`make lint` and `make test` check each service alone. The Laravel tests need a MySQL server each, see the READMEs in `services/`.
+
+## Debugging
+
+```bash
+make status             # unhealthy containers, unpublished outbox events, queue and DLQ sizes
+make logs               # follow every service
+docker compose logs | grep <correlation id>   # one order through the gateway, Order and Inventory
+```
+
+Every response carries its id in the `X-Correlation-ID` header, and events keep it. The RabbitMQ UI is at http://localhost:15672 with the user from `.env`.
