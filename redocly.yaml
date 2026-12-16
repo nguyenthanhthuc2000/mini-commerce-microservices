@@ -1,0 +1,8 @@
+# Lint rules for the OpenAPI specs in services/*/openapi.yaml (make lint-openapi)
+extends:
+  - recommended
+rules:
+  # A learning project, not a published API
+  info-license-strict: off
+  # /health and /ready have no client errors to document
+  operation-4xx-response: off

@@ -71,6 +71,13 @@ jobs:
       - run: composer lint
       - run: php artisan test
 
+  openapi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: make lint-openapi
+
   web-app:
     runs-on: ubuntu-latest
     timeout-minutes: 10

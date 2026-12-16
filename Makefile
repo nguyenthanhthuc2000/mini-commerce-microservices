@@ -10,7 +10,7 @@ define in_services
 	done
 endef
 
-.PHONY: up down logs status migrate seed reset lint test test-integration test-last-item test-load
+.PHONY: up down logs status migrate seed reset lint lint-openapi test test-integration test-last-item test-load
 
 up:
 	docker compose up -d --build --wait
@@ -42,7 +42,11 @@ reset:
 	$(MAKE) up
 	$(MAKE) seed
 
-lint:
+# Validates services/*/openapi.yaml (served by Swagger UI at /docs/). Redocly runs in Docker.
+lint-openapi:
+	docker run --rm -v "$(CURDIR)":/spec:ro -w /spec redocly/cli:2.93.0 lint services/*/openapi.yaml
+
+lint: lint-openapi
 	cd tests/integration && golangci-lint run --build-tags=load ./...
 	$(call in_services,$(GO_SERVICES),go.mod,golangci-lint run ./...)
 	$(call in_services,$(LARAVEL_SERVICES),composer.json,composer lint)

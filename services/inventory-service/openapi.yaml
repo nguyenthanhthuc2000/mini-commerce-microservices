@@ -1,0 +1,234 @@
+openapi: 3.1.0
+info:
+  title: Inventory Service
+  version: 1.0.0
+  description: |
+    Stock levels. Reserving and releasing stock for orders happens through RabbitMQ events only,
+    so there are no REST endpoints for it.
+
+    Source of truth: `docs/api-contracts.md` §1 and §6. Change both in the same commit.
+
+    Adjusting stock needs a token with `role = ADMIN`: log in through the Auth Service, then press
+    **Authorize**.
+  license:
+    name: Learning project
+servers:
+  - url: /
+    description: Gateway (the same origin as these docs)
+tags:
+  - name: Stocks
+    description: Public stock levels
+  - name: Admin
+    description: 'Stock management, `role = ADMIN`'
+  - name: Health
+    description: Called inside the Docker network only; the gateway does not route them.
+
+paths:
+  /api/inventory/stocks:
+    get:
+      tags: [Stocks]
+      operationId: listStocks
+      security: []
+      summary: Available stock
+      description: Products without a stock row return `available_quantity = 0`. Repeated ids are returned once.
+      parameters:
+        - name: product_ids
+          in: query
+          required: true
+          description: 1 to 50 comma-separated product ids
+          schema: { type: string, pattern: '^[1-9][0-9]*(,[1-9][0-9]*){0,49}$' }
+          example: '101,102'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: One entry per requested product, in the requested order
+          headers: { X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Availability' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/inventory/stocks/{productId}/adjustments:
+    post:
+      tags: [Admin]
+      operationId: adjustStock
+      summary: Stock intake or adjustment
+      description: |
+        Adds `delta` to the available stock, so it never overwrites reservations in flight.
+        Creates the stock row if it is missing. Each adjustment is recorded with the admin's
+        user id in the same transaction.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+          example: 101
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [delta, reason]
+              properties:
+                delta:
+                  type: integer
+                  minimum: -1000000
+                  maximum: 1000000
+                  not: { const: 0 }
+                  description: Non-zero; negative to remove stock
+                  example: 50
+                reason: { type: string, minLength: 1, maxLength: 255, example: Initial stock intake }
+      responses:
+        '200':
+          description: The stock after the adjustment
+          headers: { X-Correlation-ID: { $ref: '#/components/headers/CorrelationId' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/Availability'
+                      - type: object
+                        required: [reserved_quantity]
+                        properties:
+                          reserved_quantity: { type: integer, example: 2 }
+              example: { data: { product_id: 101, available_quantity: 58, reserved_quantity: 2 } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: '`STOCK_WOULD_BE_NEGATIVE`: the available stock would drop below zero'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /health:
+    get:
+      tags: [Health]
+      operationId: health
+      security: []
+      summary: Process is alive
+      servers:
+        - url: http://inventory-service:8000
+          description: Docker network only
+      responses:
+        '200': { $ref: '#/components/responses/Healthy' }
+
+  /ready:
+    get:
+      tags: [Health]
+      operationId: ready
+      security: []
+      summary: PostgreSQL and RabbitMQ are reachable
+      servers:
+        - url: http://inventory-service:8000
+          description: Docker network only
+      responses:
+        '200': { $ref: '#/components/responses/Healthy' }
+        '503': { $ref: '#/components/responses/NotReady' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: An access token from `POST /api/auth/login` with `role = ADMIN`.
+
+  parameters:
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: 1–64 characters of `A-Z a-z 0-9 . _ -`. The gateway generates one if it is missing or invalid.
+      schema: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
+
+  headers:
+    CorrelationId:
+      description: The correlation id of the request, generated by the gateway when the client sent none.
+      schema: { type: string }
+
+  schemas:
+    Availability:
+      type: object
+      required: [product_id, available_quantity]
+      properties:
+        product_id: { type: integer, format: int64, example: 101 }
+        available_quantity: { type: integer, minimum: 0, example: 8 }
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { type: string, example: VALIDATION_ERROR }
+            message: { type: string }
+            details:
+              type: object
+              description: Field name → problem, for validation errors. Empty otherwise.
+              additionalProperties: true
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+
+  responses:
+    ValidationError:
+      description: '`VALIDATION_ERROR`: malformed request or a field failed validation'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example: { error: { code: VALIDATION_ERROR, message: The request is invalid, details: { delta: must be a non-zero integer between -1000000 and 1000000 } } }
+    Unauthenticated:
+      description: '`UNAUTHENTICATED`: missing, expired or invalid token'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: '`FORBIDDEN`: the token does not have `role = ADMIN`'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    InternalError:
+      description: '`INTERNAL_ERROR`: unexpected error'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    ServiceUnavailable:
+      description: '`SERVICE_UNAVAILABLE`: returned by the gateway when the service is down or too slow (also 502 and 504)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Healthy:
+      description: OK
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Status' }
+          example: { status: ok }
+    NotReady:
+      description: A dependency is unreachable
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Status' }
+          example: { status: unavailable }

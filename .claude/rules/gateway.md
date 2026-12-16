@@ -19,4 +19,5 @@ Routing table: `docs/api-contracts.md` §2.
 - `worker_connections 4096`; `client_max_body_size 1m`.
 - JSON access log including `correlation_id`, upstream, status, and `request_time`. Never log the `Authorization` header.
 - Frontend: in production mode serve the built `dist/` with SPA fallback (`try_files $uri /index.html`); in dev, proxy to Vite on 5173.
+- `/docs/` proxies to `api-docs` (Swagger UI with every service's `openapi.yaml`). Documenting an `/internal` endpoint there never means routing it.
 - Error pages for 502/503/504 under `/api/` return the JSON error envelope (`SERVICE_UNAVAILABLE`), not HTML.
