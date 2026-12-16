@@ -147,7 +147,7 @@ make test-last-item     # 1000 concurrent orders, stock of 1
 make test-load          # the same with restarts, 3 + 2 replicas, and deployments under load
 ```
 
-`make lint` and `make test` check each service alone. The Laravel tests need a MySQL server each, see the READMEs in `services/`.
+`make lint` and `make test` check each service alone. Before the first run, install the dependencies (`composer install` in `services/auth-service` and `services/product-service`, `npm install` in `frontend/web-app`) and start the MySQL server each Laravel service needs for its tests, see the READMEs in `services/`.
 
 ## Debugging
 

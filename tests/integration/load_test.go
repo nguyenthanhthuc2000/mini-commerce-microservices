@@ -28,6 +28,21 @@ type summary struct {
 	Seconds    float64 `json:"seconds"`
 }
 
+// network returns the network of the stack under test, which depends on the Compose project name.
+func network(t *testing.T) string {
+	t.Helper()
+	out, err := compose(t.Context(), "config", "--format", "json")
+	require.NoError(t, err)
+	var config struct {
+		Networks map[string]struct {
+			Name string `json:"name"`
+		} `json:"networks"`
+	}
+	require.NoError(t, json.Unmarshal(out, &config))
+	require.NotEmpty(t, config.Networks["default"].Name)
+	return config.Networks["default"].Name
+}
+
 // load runs tests/load/orders.js in the network of the stack. settings look like "VUS=100".
 func load(t *testing.T, product int64, settings ...string) summary {
 	t.Helper()
@@ -38,7 +53,7 @@ func load(t *testing.T, product int64, settings ...string) summary {
 	require.NoError(t, os.WriteFile(dir+"/tokens.json", tokens, 0o600))
 	me := fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()) // tokens.json is readable by its owner only
 
-	args := []string{"run", "--rm", "--network", "mini-commerce_default", "--user", me, "-v", dir + ":/load:ro"}
+	args := []string{"run", "--rm", "--network", network(t), "--user", me, "-v", dir + ":/load:ro"}
 	for _, s := range append(settings, "BASE_URL=http://gateway", "PRODUCT_ID="+itoa(product), "RUN_ID="+uuid.NewString()) {
 		args = append(args, "-e", s)
 	}
@@ -139,7 +154,7 @@ func scale(t *testing.T, inventory, orders int) {
 	_, err := compose(ctx, "up", "-d", "--no-recreate", "--wait",
 		"--scale", fmt.Sprintf("inventory-service=%d", inventory), "--scale", fmt.Sprintf("order-service=%d", orders))
 	require.NoError(t, err)
-	time.Sleep(6 * time.Second) // Nginx resolves the names again every 5 seconds
+	awaitGateway()
 }
 
 func TestLoad_Scaled_SameResult(t *testing.T) {
