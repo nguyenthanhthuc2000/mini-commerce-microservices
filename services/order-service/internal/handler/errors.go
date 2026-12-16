@@ -54,6 +54,8 @@ func respondFailure(c *gin.Context, err error) {
 			"This Idempotency-Key was already used with a different request", nil)
 	case errors.Is(err, model.ErrOrderNotFound):
 		respondNotFound(c)
+	case errors.Is(err, model.ErrNotCancellable):
+		respondError(c, http.StatusConflict, "ORDER_NOT_CANCELLABLE", "This order can no longer be cancelled", nil)
 	case errors.Is(err, model.ErrProductServiceUnavailable):
 		respondError(c, http.StatusServiceUnavailable, "PRODUCT_SERVICE_UNAVAILABLE",
 			"Products cannot be checked right now, please try again", nil)

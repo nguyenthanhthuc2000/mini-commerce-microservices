@@ -94,6 +94,10 @@ func (f fakeOrders) Create(context.Context, int64, string, []model.RequestedItem
 
 func (f fakeOrders) Get(context.Context, int64, uuid.UUID) (*model.Order, error) { return nil, f.err }
 
+func (f fakeOrders) Cancel(context.Context, int64, uuid.UUID) (*model.Order, error) {
+	return nil, f.err
+}
+
 func (f fakeOrders) List(context.Context, int64, int, int) ([]model.Order, int64, error) {
 	panic("boom")
 }
@@ -168,6 +172,7 @@ func TestErrorMapping(t *testing.T) {
 		"PRODUCT_NOT_FOUND":           {&model.ProductError{ProductID: 1}, http.StatusUnprocessableEntity},
 		"PRODUCT_INACTIVE":            {&model.ProductError{ProductID: 1, Inactive: true}, http.StatusUnprocessableEntity},
 		"IDEMPOTENCY_KEY_REUSED":      {model.ErrIdempotencyKeyReused, http.StatusUnprocessableEntity},
+		"ORDER_NOT_CANCELLABLE":       {model.ErrNotCancellable, http.StatusConflict},
 		"PRODUCT_SERVICE_UNAVAILABLE": {model.ErrProductServiceUnavailable, http.StatusServiceUnavailable},
 		"INTERNAL_ERROR":              {errors.New("secret database detail"), http.StatusInternalServerError},
 	} {

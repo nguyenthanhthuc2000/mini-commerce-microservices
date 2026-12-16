@@ -156,3 +156,31 @@ WHERE s.product_id = r.product_id`, orderID)
 	}
 	return int(tag.RowsAffected()), nil
 }
+
+// LockOrder serializes the handlers of one order until the end of the transaction. Without it,
+// order.created could miss the tombstone that a parallel order.cancelled is about to commit.
+func (*Repository) LockOrder(ctx context.Context, db DBTX, orderID uuid.UUID) error {
+	if _, err := db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, orderID.String()); err != nil {
+		return fmt.Errorf("lock order: %w", err)
+	}
+	return nil
+}
+
+// InsertTombstone marks an order as cancelled, so a late order.created reserves nothing.
+func (*Repository) InsertTombstone(ctx context.Context, db DBTX, orderID uuid.UUID) error {
+	_, err := db.Exec(ctx, `INSERT INTO cancelled_orders (order_id) VALUES ($1) ON CONFLICT (order_id) DO NOTHING`, orderID)
+	if err != nil {
+		return fmt.Errorf("insert tombstone: %w", err)
+	}
+	return nil
+}
+
+// IsCancelled reports whether the order has a tombstone.
+func (*Repository) IsCancelled(ctx context.Context, db DBTX, orderID uuid.UUID) (bool, error) {
+	var cancelled bool
+	err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM cancelled_orders WHERE order_id = $1)`, orderID).Scan(&cancelled)
+	if err != nil {
+		return false, fmt.Errorf("check tombstone: %w", err)
+	}
+	return cancelled, nil
+}

@@ -43,5 +43,6 @@ func NewRouter(orders OrderService, key *rsa.PublicKey, ready func(context.Conte
 	api.POST("", h.create)
 	api.GET("", h.list)
 	api.GET("/:id", h.get)
+	api.POST("/:id/cancel", h.cancel)
 	return r
 }

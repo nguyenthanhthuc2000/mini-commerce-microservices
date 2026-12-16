@@ -3,7 +3,6 @@ package repository
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -11,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/messaging"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/model"
 )
 
@@ -77,20 +75,32 @@ func (*Repository) InsertItems(ctx context.Context, db DBTX, orderID uuid.UUID, 
 	return nil
 }
 
-const insertOutbox = `
-INSERT INTO outbox_events (id, aggregate_id, routing_key, payload, correlation_id)
-VALUES ($1, $2, $3, $4, $5)`
+// Confirm moves a PENDING order to CONFIRMED. False means the order was no longer PENDING.
+func (*Repository) Confirm(ctx context.Context, db DBTX, id uuid.UUID) (bool, error) {
+	return changeStatus(ctx, db, `
+UPDATE orders SET status = 'CONFIRMED', updated_at = now() WHERE id = $1 AND status = 'PENDING'`, id)
+}
 
-// InsertOutbox queues an event for the relay. Call it in the transaction of the business change.
-func (*Repository) InsertOutbox(ctx context.Context, db DBTX, orderID uuid.UUID, event *messaging.Envelope) error {
-	payload, err := json.Marshal(event)
+// Reject moves a PENDING order to REJECTED. False means the order was no longer PENDING.
+func (*Repository) Reject(ctx context.Context, db DBTX, id uuid.UUID, reason model.RejectReason) (bool, error) {
+	return changeStatus(ctx, db, `
+UPDATE orders SET status = 'REJECTED', reject_reason = $2, updated_at = now() WHERE id = $1 AND status = 'PENDING'`,
+		id, string(reason))
+}
+
+// Cancel moves the user's PENDING or CONFIRMED order to CANCELLED. False means there is none.
+func (*Repository) Cancel(ctx context.Context, db DBTX, userID int64, id uuid.UUID) (bool, error) {
+	return changeStatus(ctx, db, `
+UPDATE orders SET status = 'CANCELLED', updated_at = now()
+WHERE id = $1 AND user_id = $2 AND status IN ('PENDING', 'CONFIRMED')`, id, userID)
+}
+
+func changeStatus(ctx context.Context, db DBTX, sql string, args ...any) (bool, error) {
+	tag, err := db.Exec(ctx, sql, args...)
 	if err != nil {
-		return fmt.Errorf("marshal event: %w", err)
+		return false, fmt.Errorf("change order status: %w", err)
 	}
-	if _, err := db.Exec(ctx, insertOutbox, event.EventID, orderID, event.EventType, payload, event.CorrelationID); err != nil {
-		return fmt.Errorf("insert outbox event: %w", err)
-	}
-	return nil
+	return tag.RowsAffected() == 1, nil
 }
 
 type orderRow struct {

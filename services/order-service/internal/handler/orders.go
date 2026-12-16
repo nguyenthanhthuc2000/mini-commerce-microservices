@@ -29,6 +29,7 @@ const (
 type OrderService interface {
 	Create(ctx context.Context, userID int64, key string, items []model.RequestedItem) (*model.Order, error)
 	Get(ctx context.Context, userID int64, id uuid.UUID) (*model.Order, error)
+	Cancel(ctx context.Context, userID int64, id uuid.UUID) (*model.Order, error)
 	List(ctx context.Context, userID int64, page, perPage int) ([]model.Order, int64, error)
 }
 
@@ -132,13 +133,17 @@ func validate(body createRequest) ([]model.RequestedItem, map[string]any) {
 	return items, problems
 }
 
-func (h orderHandler) get(c *gin.Context) {
+func (h orderHandler) get(c *gin.Context) { respondOrder(c, h.orders.Get) }
+
+func (h orderHandler) cancel(c *gin.Context) { respondOrder(c, h.orders.Cancel) }
+
+func respondOrder(c *gin.Context, use func(context.Context, int64, uuid.UUID) (*model.Order, error)) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		respondNotFound(c)
 		return
 	}
-	order, err := h.orders.Get(c.Request.Context(), middleware.CurrentUser(c).ID, id)
+	order, err := use(c.Request.Context(), middleware.CurrentUser(c).ID, id)
 	if err != nil {
 		respondFailure(c, err)
 		return
