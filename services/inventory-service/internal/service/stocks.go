@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/inventory-service/internal/logger"
+	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/inventory-service/internal/messaging"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/inventory-service/internal/model"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/inventory-service/internal/repository"
 )
@@ -32,6 +33,11 @@ type Repository interface {
 	InsertReservation(ctx context.Context, db repository.DBTX, orderID uuid.UUID, item model.Item) error
 	LockReservedStock(ctx context.Context, db repository.DBTX, orderID uuid.UUID) error
 	ReleaseStock(ctx context.Context, db repository.DBTX, orderID uuid.UUID) (int, error)
+	MarkProcessed(ctx context.Context, db repository.DBTX, event *messaging.Envelope) (bool, error)
+	LockOrder(ctx context.Context, db repository.DBTX, orderID uuid.UUID) error
+	InsertTombstone(ctx context.Context, db repository.DBTX, orderID uuid.UUID) error
+	IsCancelled(ctx context.Context, db repository.DBTX, orderID uuid.UUID) (bool, error)
+	InsertOutbox(ctx context.Context, db repository.DBTX, orderID uuid.UUID, event *messaging.Envelope) error
 }
 
 // Stocks implements the stock use cases.

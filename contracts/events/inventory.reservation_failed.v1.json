@@ -1,0 +1,13 @@
+{
+  "event_id": "019a1234-0000-7000-8000-000000000004",
+  "event_type": "inventory.reservation_failed",
+  "version": 1,
+  "occurred_at": "2026-12-14T10:00:00Z",
+  "producer": "inventory-service",
+  "correlation_id": "b1f4c2d0-demo",
+  "data": {
+    "order_id": "019a1234-5678-7000-8000-123456789abc",
+    "reason": "INSUFFICIENT_STOCK",
+    "product_id": 101
+  }
+}

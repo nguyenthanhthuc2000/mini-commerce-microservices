@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+
+	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 // Config holds every setting of the service.
@@ -14,6 +16,7 @@ type Config struct {
 	DatabaseDSN      string
 	DatabaseMaxConns int32
 	JWTPublicKeyPath string
+	RabbitMQURL      string
 }
 
 // Load reads the configuration, reporting every problem at once.
@@ -44,6 +47,10 @@ func Load() (Config, error) {
 		DatabaseDSN:      required("INVENTORY_DB_DSN"),
 		DatabaseMaxConns: int32(number("INVENTORY_DB_MAX_CONNS", 20, 1, 100)), //nolint:gosec // bounded to 100 above
 		JWTPublicKeyPath: required("JWT_PUBLIC_KEY_PATH"),
+		RabbitMQURL:      required("RABBITMQ_URL"),
+	}
+	if _, err := amqp.ParseURI(cfg.RabbitMQURL); cfg.RabbitMQURL != "" && err != nil {
+		errs = append(errs, errors.New("RABBITMQ_URL is not a valid AMQP URL")) // the original error may quote the password
 	}
 	return cfg, errors.Join(errs...)
 }

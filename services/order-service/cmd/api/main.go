@@ -16,8 +16,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/config"
+	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/consumer"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/handler"
+	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/messaging"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/middleware"
+	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/outbox"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/product"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/repository"
 	"github.com/nguyenthanhthuc2000/mini-commerce-microservices/services/order-service/internal/service"
@@ -59,31 +62,68 @@ func run() error {
 	defer pool.Close()
 
 	gin.SetMode(gin.ReleaseMode)
-	orders := service.NewOrders(pool, repository.New(), product.NewClient(cfg.ProductURL))
+	repo := repository.New()
+	orders := service.NewOrders(pool, repo, product.NewClient(cfg.ProductURL))
+	conn := messaging.NewConnection(cfg.RabbitMQURL)
+	events := messaging.NewConsumer(conn, consumer.New(orders), pool.Ping)
+	ready := func(ctx context.Context) error {
+		if err := pool.Ping(ctx); err != nil {
+			return err
+		}
+		if !conn.Ready() {
+			return messaging.ErrNotConnected
+		}
+		if !events.Ready() {
+			return errors.New("consumer is not subscribed")
+		}
+		return nil
+	}
 	server := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.HTTPPort),
-		Handler:           handler.NewRouter(orders, key, pool.Ping),
+		Handler:           handler.NewRouter(orders, key, ready),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
 		IdleTimeout:       90 * time.Second, // longer than the gateway's keepalive
 	}
 
-	failed := make(chan error, 1)
-	go func() { failed <- server.ListenAndServe() }()
+	serveFailed := make(chan error, 1)
+	go func() { serveFailed <- server.ListenAndServe() }()
+	stopConnection := start(ctx, conn.Run)
+	stopRelay := start(ctx, outbox.NewRelay(pool, repo, conn).Run)
+	stopConsumer := start(ctx, events.Run)
 	slog.Info("listening", "port", cfg.HTTPPort)
 
+	var cause error
 	select {
-	case err := <-failed:
-		return fmt.Errorf("serve HTTP: %w", err)
+	case err := <-serveFailed:
+		cause = fmt.Errorf("serve HTTP: %w", err)
 	case <-ctx.Done():
 	}
 
 	slog.Info("shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	limit, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
-	if err := server.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("shut down HTTP: %w", err)
+	// New work stops first; the relay then still publishes, and the connection goes last
+	return errors.Join(cause, server.Shutdown(limit), stopConsumer(limit), stopRelay(limit), stopConnection(limit))
+}
+
+// start runs a worker in the background. The returned function stops it and waits for its work in
+// progress. Workers do not stop with ctx themselves, because their order matters.
+func start(ctx context.Context, run func(context.Context)) func(limit context.Context) error {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		run(ctx)
+	}()
+	return func(limit context.Context) error {
+		cancel()
+		select {
+		case <-done:
+			return nil
+		case <-limit.Done():
+			return errors.New("a worker did not stop in time")
+		}
 	}
-	return nil
 }

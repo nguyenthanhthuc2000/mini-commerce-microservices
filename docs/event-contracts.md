@@ -168,10 +168,12 @@ Arguments:
 | Transient | Statement timeout, deadlock | If `x-death` (queue = X, reason = rejected) < 3 → `nack(requeue=false)` to retry; otherwise publish to `X.dlq` then `ack` |
 | Permanent | Bad JSON, missing field, unsupported `version` | Publish to `X.dlq` then `ack` |
 
+- Read the type from the envelope, not from the delivery's routing key: after a retry that key is the name of the queue.
+- Up to `prefetch` messages are handled in parallel, so even events of one order can overlap.
 - Retries: 3, so a message is handled at most 4 times before the DLQ.
 - Never `nack(requeue=true)`: a failing message would loop forever and block the queue.
 - **Pausing:** when the DB is unreachable, close the consumer channel without acknowledging, ping the DB with backoff (max ~30s), and subscribe again once it answers. RabbitMQ puts the unacknowledged messages back in the queue. Retries only cover about 15 seconds, so without pausing, a one-minute DB outage would send every message to the DLQ, and an `order.cancelled` stuck there keeps its stock reserved.
-- When publishing to the DLQ, drop the `x-death` header so that a replayed message gets its full set of retries.
+- When publishing to the DLQ, drop the `x-death` header so that a replayed message gets its full set of retries, and add `x-error` with the cause.
 - Connection: reconnect connection and channel automatically when closed (`amqp091-go` does not). A consumer reports `/ready` only once subscribed.
 - Graceful shutdown: stop receiving (`Cancel` the consumer), finish in-flight messages, then close the channel.
 

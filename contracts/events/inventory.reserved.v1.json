@@ -1,0 +1,21 @@
+{
+  "event_id": "019a1234-0000-7000-8000-000000000003",
+  "event_type": "inventory.reserved",
+  "version": 1,
+  "occurred_at": "2026-12-14T10:00:00Z",
+  "producer": "inventory-service",
+  "correlation_id": "b1f4c2d0-demo",
+  "data": {
+    "order_id": "019a1234-5678-7000-8000-123456789abc",
+    "items": [
+      {
+        "product_id": 101,
+        "quantity": 2
+      },
+      {
+        "product_id": 102,
+        "quantity": 1
+      }
+    ]
+  }
+}

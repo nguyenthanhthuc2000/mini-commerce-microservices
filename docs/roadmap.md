@@ -138,35 +138,35 @@ How to use it:
 
 #### Day 6 — Messaging, part 1: from outbox to Inventory
 
-- [ ] **6.1 Contract samples.** One sample file per event in `contracts/events/`, shared by publisher and consumer tests.
+- [x] **6.1 Contract samples.** One sample file per event in `contracts/events/`, shared by publisher and consumer tests.
   **Done when:** there is a sample for all four events and each service's structs parse it.
-- [ ] **6.2 AMQP connection.** Connect, reconnect with backoff, publisher confirms, passive topology check.
+- [x] **6.2 AMQP connection.** Connect, reconnect with backoff, publisher confirms, passive topology check.
   **Done when:** after a RabbitMQ restart the service reconnects by itself and `/ready` recovers.
-- [ ] **6.3 Outbox relay.** Batches, confirms, per-row backoff, in both services.
+- [x] **6.3 Outbox relay.** Batches, confirms, per-row backoff, in both services.
   **Done when:** 50 unroutable rows do not block a valid one, and two relays together handle each row without conflicts.
-- [ ] **6.4 Inventory consumer: `order.created`.** Dedupe, advisory lock, tombstone check, reserve, reply event, manual ACK.
+- [x] **6.4 Inventory consumer: `order.created`.** Dedupe, advisory lock, tombstone check, reserve, reply event, manual ACK.
   **Done when:** the same `event_id` sent twice reserves once.
-- [ ] **6.5 Inventory consumer: `order.cancelled`.** Tombstone and release.
+- [x] **6.5 Inventory consumer: `order.cancelled`.** Tombstone and release.
   **Done when:** cancelled-before-created reserves nothing, and both handled in parallel end at the initial stock.
 
 **Deliverable:** creating an order through the API makes Inventory reserve stock.
 
 #### Day 7 — Messaging, part 2: reply and error handling
 
-- [ ] **7.1 Order consumer.** `inventory.reserved` and `inventory.reservation_failed`, conditional updates.
+- [x] **7.1 Order consumer.** `inventory.reserved` and `inventory.reservation_failed`, conditional updates.
   **Done when:** a late `inventory.reserved` does not change a `CANCELLED` order.
-- [ ] **7.2 Retry and DLQ.** Error classification, `x-death` count, DLQ publishing.
+- [x] **7.2 Retry and DLQ.** Error classification, `x-death` count, DLQ publishing.
   **Done when:** a transient error succeeds on retry, a lasting one reaches the DLQ after 3 retries, and bad JSON goes there immediately.
-- [ ] **7.3 Pause while the DB is down.**
+- [x] **7.3 Pause while the DB is down.**
   **Done when:** with the Inventory DB stopped for 1 minute, the DLQ stays empty and every message is handled afterwards.
-- [ ] **7.4 Graceful shutdown.** Consumers and relay stop in the documented order.
+- [x] **7.4 Graceful shutdown.** Consumers and relay stop in the documented order.
   **Done when:** `SIGTERM` during handling finishes the message and exits within 20s.
 
 **Deliverable:** shortly after creation, an order becomes `CONFIRMED` or `REJECTED`.
 
 #### Day 8 — Completing the saga
 
-- [ ] **8.1 Cancel an order.** Endpoint and `order.cancelled` in one transaction.
+- [x] **8.1 Cancel an order.** Endpoint and `order.cancelled` in one transaction.
   **Done when:** cancelling a `CONFIRMED` order returns its stock, and cancelling twice returns `200`.
 - [ ] **8.2 PENDING timeout.** Job every 30s, plus `order.cancelled`.
   **Done when:** with Inventory stopped, the order becomes `REJECTED (TIMEOUT)`; after Inventory starts, no stock stays reserved.

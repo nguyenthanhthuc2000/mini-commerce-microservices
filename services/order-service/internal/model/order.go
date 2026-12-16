@@ -19,6 +19,15 @@ const (
 	StatusCancelled OrderStatus = "CANCELLED"
 )
 
+// RejectReason tells the customer why an order was rejected.
+type RejectReason string
+
+// Reasons sent by Inventory in inventory.reservation_failed.
+const (
+	RejectInsufficientStock RejectReason = "INSUFFICIENT_STOCK"
+	RejectProductNotFound   RejectReason = "PRODUCT_NOT_FOUND"
+)
+
 // Order is an order with its items. Amounts are integer VND.
 type Order struct {
 	ID             uuid.UUID
@@ -61,6 +70,7 @@ type Product struct {
 var (
 	ErrOrderNotFound             = errors.New("order not found")
 	ErrIdempotencyKeyReused      = errors.New("idempotency key was used with a different request")
+	ErrNotCancellable            = errors.New("order can no longer be cancelled")
 	ErrProductServiceUnavailable = errors.New("product service unavailable")
 )
 

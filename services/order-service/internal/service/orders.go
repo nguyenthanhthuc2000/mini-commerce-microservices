@@ -34,6 +34,10 @@ type Repository interface {
 	InsertOrder(ctx context.Context, db repository.DBTX, o *model.Order) (bool, error)
 	InsertItems(ctx context.Context, db repository.DBTX, orderID uuid.UUID, items []model.OrderItem) error
 	InsertOutbox(ctx context.Context, db repository.DBTX, orderID uuid.UUID, event *messaging.Envelope) error
+	MarkProcessed(ctx context.Context, db repository.DBTX, event *messaging.Envelope) (bool, error)
+	Confirm(ctx context.Context, db repository.DBTX, id uuid.UUID) (bool, error)
+	Reject(ctx context.Context, db repository.DBTX, id uuid.UUID, reason model.RejectReason) (bool, error)
+	Cancel(ctx context.Context, db repository.DBTX, userID int64, id uuid.UUID) (bool, error)
 	FindByIdempotencyKey(ctx context.Context, db repository.DBTX, userID int64, key string) (*model.Order, error)
 	FindForUser(ctx context.Context, db repository.DBTX, userID int64, id uuid.UUID) (*model.Order, error)
 	ListForUser(ctx context.Context, db repository.DBTX, userID int64, limit, offset int) ([]model.Order, int64, error)
