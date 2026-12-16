@@ -1,0 +1,9 @@
+vendor
+.env
+.phpunit.cache
+tests
+Dockerfile
+.dockerignore
+README.md
+storage/logs/*
+bootstrap/cache/*.php

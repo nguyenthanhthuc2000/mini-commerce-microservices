@@ -55,15 +55,15 @@ How to use it:
 
 #### Day 1 — Infrastructure
 
-- [ ] **1.1 Compose skeleton.** `docker-compose.yml` with MySQL 8, PostgreSQL 16, RabbitMQ (management) and Redis; pinned versions, named volumes, healthchecks; `.env.example`.
+- [x] **1.1 Compose skeleton.** `docker-compose.yml` with MySQL 8, PostgreSQL 16, RabbitMQ (management) and Redis; pinned versions, named volumes, healthchecks; `.env.example`.
   **Done when:** `docker compose up -d` shows every container healthy.
-- [ ] **1.2 Databases.** Init scripts for the four databases with one user each; set PostgreSQL `max_connections` high enough for the pools of every replica.
+- [x] **1.2 Databases.** Init scripts for the four databases with one user each; set PostgreSQL `max_connections` high enough for the pools of every replica.
   **Done when:** `order_user` can connect to `order_db` and is refused on `inventory_db`; same check for MySQL.
-- [ ] **1.3 RabbitMQ topology.** `definitions.json` with the vhost, users, permissions, the exchange, 6 queues, bindings and retry/DLQ arguments.
+- [x] **1.3 RabbitMQ topology.** `definitions.json` with the vhost, users, permissions, the exchange, 6 queues, bindings and retry/DLQ arguments.
   **Done when:** after `docker compose down -v` and `up`, you can log in to the RabbitMQ UI and see every queue.
-- [ ] **1.4 JWT keys.** `infrastructure/scripts/generate-jwt-keys.sh` writes the key pair to `secrets/jwt/`.
+- [x] **1.4 JWT keys.** `infrastructure/scripts/generate-jwt-keys.sh` writes the key pair to `secrets/jwt/`.
   **Done when:** both files exist and `git status` does not list them.
-- [ ] **1.5 Gateway.** Nginx ≥ 1.27.3: routing, `/internal/` blocked, `X-Correlation-ID`, upstream DNS re-resolution, JSON error pages.
+- [x] **1.5 Gateway.** Nginx ≥ 1.27.3: routing, `/internal/` blocked, `X-Correlation-ID`, upstream DNS re-resolution, JSON error pages.
   **Done when:** `/internal/products` returns `404`; a path whose upstream is down returns the JSON `SERVICE_UNAVAILABLE` error; an invalid `X-Correlation-ID` is replaced.
 - [ ] **1.6 Tooling.** Install golangci-lint v2 and k6; `Makefile` with `up`, `down`, `logs`, `lint`, `test`. Decide how the debug ports of Order and Inventory work with `--scale` (for example, publish them only in an override file) and update the README.
   **Done when:** every target runs, skipping services that do not exist yet.
@@ -72,66 +72,66 @@ How to use it:
 
 #### Day 2 — Auth Service (Laravel)
 
-- [ ] **2.1 Scaffold.** Laravel per [coding-standards.md §2](coding-standards.md#2-scaffolding-without-losing-config-files), Pint, PHPStan, Dockerfile with php-fpm/Octane, added to compose.
+- [x] **2.1 Scaffold.** Laravel per [coding-standards.md §2](coding-standards.md#2-scaffolding-without-losing-config-files), Pint, PHPStan, Dockerfile with php-fpm/Octane, added to compose.
   **Done when:** `composer lint` passes and `/health` answers inside the Docker network.
-- [ ] **2.2 Error envelope and correlation ID.** One exception renderer, correlation ID middleware, JSON logs.
+- [x] **2.2 Error envelope and correlation ID.** One exception renderer, correlation ID middleware, JSON logs.
   **Done when:** tests show that 400, 401, 404 and 500 all use the envelope.
-- [ ] **2.3 Users and registration.** Migration, model, `POST /api/auth/register`.
+- [x] **2.3 Users and registration.** Migration, model, `POST /api/auth/register`.
   **Done when:** tests cover success, `EMAIL_TAKEN`, and a client-sent `role` being ignored.
-- [ ] **2.4 Login and JWT.** RS256 signing with the claims in [architecture.md §8](architecture.md#8-security).
+- [x] **2.4 Login and JWT.** RS256 signing with the claims in [architecture.md §8](architecture.md#8-security).
   **Done when:** the token verifies with the public key; unknown email and wrong password return the same response.
-- [ ] **2.5 Current user.** JWT middleware and `GET /api/auth/me`. Auth needs the public key too: mount it and update the infrastructure rule.
+- [x] **2.5 Current user.** JWT middleware and `GET /api/auth/me`. Auth needs the public key too: mount it and update the infrastructure rule.
   **Done when:** expired, tampered and wrong-audience tokens all return `401`.
-- [ ] **2.6 Rate limiting.** Login and register, per IP and per email; trust the proxy so the client IP is used, not Nginx's. Add `429` and its error code to `api-contracts.md`.
+- [x] **2.6 Rate limiting.** Login and register, per IP and per email; trust the proxy so the client IP is used, not Nginx's. Add `429` and its error code to `api-contracts.md`.
   **Done when:** a test hits the limit and gets the `429` envelope.
-- [ ] **2.7 Seed data.** 1 admin, 100 users, `php artisan load-test:tokens`.
+- [x] **2.7 Seed data.** 1 admin, 100 users, `php artisan load-test:tokens`.
   **Done when:** the command writes 100 valid tokens.
 
 **Deliverable:** logging in through the gateway returns a JWT that verifies with the public key.
 
 #### Day 3 — Product Service (Laravel)
 
-- [ ] **3.1 Scaffold.** As 2.1 and 2.2, plus JWT middleware and `role:ADMIN`.
+- [x] **3.1 Scaffold.** As 2.1 and 2.2, plus JWT middleware and `role:ADMIN`.
   **Done when:** a `USER` token gets `403` on an admin route.
-- [ ] **3.2 Schema and seed.** `categories`, `products` (price as `BIGINT`), demo data.
+- [x] **3.2 Schema and seed.** `categories`, `products` (price as `BIGINT`), demo data.
   **Done when:** migrations run up → down → up.
-- [ ] **3.3 Public reads.** Product list (search, category, pagination), detail, categories.
+- [x] **3.3 Public reads.** Product list (search, category, pagination), detail, categories.
   **Done when:** tests show the documented `meta` shape and that `INACTIVE` products are hidden.
-- [ ] **3.4 Admin writes.** Create, update, set `INACTIVE`.
+- [x] **3.4 Admin writes.** Create, update, set `INACTIVE`.
   **Done when:** tests cover validation, `401`, `403`, and `sku` being immutable.
-- [ ] **3.5 Internal lookup.** `GET /internal/products?ids=`.
+- [x] **3.5 Internal lookup.** `GET /internal/products?ids=`.
   **Done when:** it returns `INACTIVE` products, omits unknown ids, uses one query, and is `404` through the gateway.
 
 **Deliverable:** full Product API through the gateway.
 
 #### Day 4 — Order Service foundation (Go)
 
-- [ ] **4.1 Skeleton.** Module, layout, config, `slog`, pgx pool, `/health`, `/ready`, HTTP graceful shutdown, Dockerfile, compose with `stop_grace_period`.
+- [x] **4.1 Skeleton.** Module, layout, config, `slog`, pgx pool, `/health`, `/ready`, HTTP graceful shutdown, Dockerfile, compose with `stop_grace_period`.
   **Done when:** `/ready` fails while PostgreSQL is stopped and recovers afterwards.
-- [ ] **4.2 Middleware.** Correlation ID, request logging, recovery, RS256 JWT, error mapping.
+- [x] **4.2 Middleware.** Correlation ID, request logging, recovery, RS256 JWT, error mapping.
   **Done when:** a token from Auth is accepted and a tampered one gets `401`.
-- [ ] **4.3 Migrations.** `orders`, `order_items`, `outbox_events`, `processed_events`.
+- [x] **4.3 Migrations.** `orders`, `order_items`, `outbox_events`, `processed_events`.
   **Done when:** up → down → up works.
-- [ ] **4.4 Product client.** Batch lookup with a 2s total budget, semaphore, at most 1 retry.
+- [x] **4.4 Product client.** Batch lookup with a 2s total budget, semaphore, at most 1 retry.
   **Done when:** against a fake server that answers after 5s, the client fails within about 2s.
-- [ ] **4.5 Create order.** Order, items and outbox row in one transaction.
+- [x] **4.5 Create order.** Order, items and outbox row in one transaction.
   **Done when:** integration tests show prices come from Product, and a failure midway leaves no rows.
-- [ ] **4.6 Idempotency.** Lookup and lost insert race, both comparing `request_hash`.
+- [x] **4.6 Idempotency.** Lookup and lost insert race, both comparing `request_hash`.
   **Done when:** 50 concurrent requests with one key create one order; a different body gets `422`.
-- [ ] **4.7 Read orders.** List and detail.
+- [x] **4.7 Read orders.** List and detail.
   **Done when:** another user's order returns `404`.
 
 **Deliverable:** a `PENDING` order can be created and its `order.created` row sits in the outbox.
 
 #### Day 5 — Inventory Service foundation (Go)
 
-- [ ] **5.1 Skeleton and migrations.** As 4.1 to 4.3, with `stocks`, `stock_adjustments`, `inventory_reservations`, `cancelled_orders`, and the shared tables.
+- [x] **5.1 Skeleton and migrations.** As 4.1 to 4.3, with `stocks`, `stock_adjustments`, `inventory_reservations`, `cancelled_orders`, and the shared tables.
   **Done when:** up → down → up works.
-- [ ] **5.2 Stock API.** Read stock; admin adjustments with history.
+- [x] **5.2 Stock API.** Read stock; admin adjustments with history.
   **Done when:** tests cover a valid negative `delta`, a result below zero (`409`, no history row), and the adjustments invariant.
-- [ ] **5.3 Reserve.** Per [architecture.md §6.1](architecture.md#61-reservation-algorithm-inventory-ordercreated-handler).
+- [x] **5.3 Reserve.** Per [architecture.md §6.1](architecture.md#61-reservation-algorithm-inventory-ordercreated-handler).
   **Done when:** 100 goroutines on stock 10 give exactly 10 successes, and a failing second item reserves nothing.
-- [ ] **5.4 Release.** Lock rows in `product_id` order, then release.
+- [x] **5.4 Release.** Lock rows in `product_id` order, then release.
   **Done when:** concurrent reserves and releases over shared products cause no deadlock, and both invariants return 0 rows.
 
 **Deliverable:** stock is never oversold, even when called in parallel.
@@ -185,24 +185,24 @@ How to use it:
 
 Keep the styling simple; the learning goals are in the backend.
 
-- [ ] **9.1 Scaffold.** Vite + React + TypeScript per [coding-standards.md §2](coding-standards.md#2-scaffolding-without-losing-config-files), ESLint, Prettier, Vitest with a `test` script, TanStack Query, Zustand.
+- [x] **9.1 Scaffold.** Vite + React + TypeScript per [coding-standards.md §2](coding-standards.md#2-scaffolding-without-losing-config-files), ESLint, Prettier, Vitest with a `test` script, TanStack Query, Zustand.
   **Done when:** lint, typecheck, format check and tests all pass.
-- [ ] **9.2 HTTP client and auth.** Axios instance, error envelope, login, register, protected routes. A `401` from the login request itself shows an error instead of redirecting.
+- [x] **9.2 HTTP client and auth.** Axios instance, error envelope, login, register, protected routes. A `401` from the login request itself shows an error instead of redirecting.
   **Done when:** login works through the gateway and a wrong password shows a message.
-- [ ] **9.3 Products.** List with search, pagination and stock; detail page.
+- [x] **9.3 Products.** List with search, pagination and stock; detail page.
   **Done when:** loading, error and empty states all render.
-- [ ] **9.4 Cart.** Add, remove, change quantity, total; persisted.
+- [x] **9.4 Cart.** Add, remove, change quantity, total; persisted.
   **Done when:** cart tests pass and the cart survives a reload.
 
 **Deliverable:** a logged-in user can fill a cart.
 
 #### Day 10 — Frontend: checkout and orders
 
-- [ ] **10.1 Checkout.** One `Idempotency-Key` per checkout attempt, kept on retry.
+- [x] **10.1 Checkout.** One `Idempotency-Key` per checkout attempt, kept on retry.
   **Done when:** a double click creates one order.
-- [ ] **10.2 Waiting screen.** Poll every second, stop on a final status or after 30s.
+- [x] **10.2 Waiting screen.** Poll every second, stop on a final status or after 30s.
   **Done when:** tests cover `CONFIRMED`, `REJECTED` with its reason, and the 30s stop.
-- [ ] **10.3 Orders.** History, detail, cancel button.
+- [x] **10.3 Orders.** History, detail, cancel button.
   **Done when:** cancelling updates the page and `REJECTED` orders offer no cancel button.
 
 **Deliverable:** a complete cash-on-delivery purchase through the UI.

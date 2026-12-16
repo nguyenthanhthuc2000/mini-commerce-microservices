@@ -1,0 +1,49 @@
+// Package config reads and validates the environment at startup.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+)
+
+// Config holds every setting of the service.
+type Config struct {
+	HTTPPort         int
+	DatabaseDSN      string
+	DatabaseMaxConns int32
+	JWTPublicKeyPath string
+}
+
+// Load reads the configuration, reporting every problem at once.
+func Load() (Config, error) {
+	var errs []error
+	required := func(name string) string {
+		value := os.Getenv(name)
+		if value == "" {
+			errs = append(errs, fmt.Errorf("%s is required", name))
+		}
+		return value
+	}
+	number := func(name string, fallback, low, high int64) int64 {
+		value := os.Getenv(name)
+		if value == "" {
+			return fallback
+		}
+		n, err := strconv.ParseInt(value, 10, 32)
+		if err != nil || n < low || n > high {
+			errs = append(errs, fmt.Errorf("%s must be between %d and %d", name, low, high))
+			return fallback
+		}
+		return n
+	}
+
+	cfg := Config{
+		HTTPPort:         int(number("HTTP_PORT", 8000, 1, 65535)),
+		DatabaseDSN:      required("INVENTORY_DB_DSN"),
+		DatabaseMaxConns: int32(number("INVENTORY_DB_MAX_CONNS", 20, 1, 100)), //nolint:gosec // bounded to 100 above
+		JWTPublicKeyPath: required("JWT_PUBLIC_KEY_PATH"),
+	}
+	return cfg, errors.Join(errs...)
+}

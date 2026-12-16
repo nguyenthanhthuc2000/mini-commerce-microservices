@@ -54,6 +54,7 @@ Paginated list:
 | 404 | Not found (including another user's order) |
 | 409 | State conflict |
 | 422 | Valid request that breaks a business rule |
+| 429 | Too many attempts; `Retry-After` gives the seconds to wait |
 | 500 | Unexpected error |
 | 503 | A dependency is not responding / overloaded |
 
@@ -65,8 +66,10 @@ Paginated list:
 | `UNAUTHENTICATED` | 401 | All services |
 | `FORBIDDEN` | 403 | All services |
 | `NOT_FOUND` | 404 | All services |
+| `INTERNAL_ERROR` | 500 | All services |
 | `EMAIL_TAKEN` | 409 | Auth |
 | `INVALID_CREDENTIALS` | 401 | Auth |
+| `TOO_MANY_REQUESTS` | 429 | Auth: register and login, per client address and per email |
 | `PRODUCT_NOT_FOUND` | 422 | Order (on create) |
 | `PRODUCT_INACTIVE` | 422 | Order |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | Order: same key, different body |
@@ -144,6 +147,24 @@ There is no logout endpoint: tokens are stateless and the client discards them (
   "description": "Demo product"
 }
 ```
+
+A product in a response:
+
+```json
+{
+  "data": {
+    "id": 101, "category_id": 1, "sku": "IPHONE-16-001", "name": "iPhone 16",
+    "description": "Demo product", "price": 20000000, "status": "ACTIVE"
+  }
+}
+```
+
+- `price` is at most 1,000,000,000,000. A `sku` that is already used → `400 VALIDATION_ERROR` with `details.sku`.
+- List and detail show `ACTIVE` products only; an `INACTIVE` one → `404`.
+- `PUT` takes the same fields without `sku` (immutable, sending it → `400`), plus an optional `status` that can make a product `ACTIVE` again.
+- `DELETE` returns the product with `status = INACTIVE`.
+
+**Categories** `GET /api/categories` → `200`: `{ "data": [{ "id": 1, "name": "Phones", "slug": "phones" }] }`
 
 **Internal batch lookup** `GET /internal/products?ids=101,102` → `200`
 
@@ -262,7 +283,7 @@ There are no REST endpoints for reserve/release: those happen through events onl
 
 Uses a `delta` (add/subtract) instead of an absolute value, so it never overwrites in-flight reservations. Creates the stock row if missing. A negative result → `409 STOCK_WOULD_BE_NEGATIVE`.
 
-`delta` is a non-zero integer; `reason` is required (1–255 characters). Each adjustment is stored in `stock_adjustments` with the admin's user id, in the same transaction as the stock change.
+`delta` is a non-zero integer between -1,000,000 and 1,000,000; `reason` is required (1–255 characters). Each adjustment is stored in `stock_adjustments` with the admin's user id, in the same transaction as the stock change.
 
 ```json
 { "delta": 50, "reason": "Initial stock intake" }

@@ -52,10 +52,13 @@ npm i -D eslint @eslint/js typescript-eslint globals \
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "test": "vitest run"
   }
 }
 ```
+
+Two versions are held back on purpose: ESLint 9 (`eslint-plugin-react` and `eslint-plugin-jsx-a11y` follow it) and TypeScript 5.9 (what typescript-eslint is verified with here). `create-vite` installs newer ones and Oxlint; replace them when scaffolding.
 
 In `tsconfig.app.json`, also enable `"strict": true`, `"noUncheckedIndexedAccess": true`, `"exactOptionalPropertyTypes": true`, `"noImplicitOverride": true`, and add the alias `"@/*": ["src/*"]`.
 

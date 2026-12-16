@@ -1,0 +1,6 @@
+**/*_test.go
+Dockerfile
+.dockerignore
+.env*
+README.md
+bin/
