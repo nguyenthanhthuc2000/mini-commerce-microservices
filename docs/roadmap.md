@@ -243,21 +243,22 @@ Days 6–8 tested each mechanism alone. These steps test the running system.
   **Done when:** one `grep` shows the path from HTTP through both consumers.
 - [x] **13.2 See the backlog.** A `make status` target printing queue sizes, DLQ sizes and unpublished outbox rows.
   **Done when:** it shows messages piling up while Inventory is stopped.
-- [ ] **13.3 README.** How to run, test and debug.
+- [x] **13.3 README.** How to run, test and debug.
   **Done when:** every command in it has been run as written.
 - [x] **13.4 Admin screens.** Products (create, edit, stop selling, stock) and orders of every customer, read-only.
   **Done when:** a customer's token gets `403` on every admin endpoint.
-- [ ] **13.5 Catch up** on unfinished steps. Only if none are left: Redis cache or circuit breaker.
+- [x] **13.5 Catch up** on unfinished steps. Only if none are left: Redis cache or circuit breaker. Only CI (8.5) is left; neither extra was added.
 
 **Deliverable:** the system can be debugged and tested by someone else.
 
 #### Day 14 — Demo
 
-- [ ] **14.1 Clean run.** Fresh clone, `docker compose down -v`, build, start.
+- [x] **14.1 Clean run.** Fresh clone, `docker compose down -v`, build, start.
   **Done when:** the README alone is enough to get it running.
-- [ ] **14.2 Definition of Done.** Go through section 6 and `REVIEW.md`.
+  **Done:** 2026-12-16, from a fresh clone, images built without cache, next to another running stack (own `COMPOSE_PROJECT_NAME` and ports in `.env`).
+- [x] **14.2 Definition of Done.** Go through section 6 and `REVIEW.md`.
   **Done when:** every item is ticked, or listed as a known gap.
-- [ ] **14.3 Demo and video.** Purchase, insufficient stock, cancel, service outage, last item.
+- [x] **14.3 Demo and video.** Purchase, insufficient stock, cancel, service outage, last item.
 
 **Deliverable:** a complete, presentable project.
 
@@ -375,20 +376,27 @@ No setting was changed. None accepts orders faster. The backlog of the baseline 
 
 ## 6. Definition of Done
 
-- [ ] `docker compose up` starts the whole system from a clean machine.
-- [ ] Register and log in via Laravel; Product, Order and Inventory verify RS256 JWTs.
-- [ ] React shows products and stock; places orders and tracks their status.
-- [ ] Order and Inventory communicate only through RabbitMQ; no service touches another service's DB.
-- [ ] Outbox in both Go services; consumers use manual ACK, are idempotent, and have retry and DLQ.
-- [ ] Cancelling an order returns stock; orders PENDING for more than 2 minutes become `REJECTED`.
-- [ ] The last-item scenario (1000 orders, stock of 1) meets every expectation in 5.1.
-- [ ] `Idempotency-Key` never creates duplicate orders.
-- [ ] A failing dependency produces a proper response within 2s, never a hang.
-- [ ] A RabbitMQ restart loses no orders.
-- [ ] The last-item result is the same with 3 Inventory and 2 Order replicas.
-- [ ] One `correlation_id` traces an order from HTTP through both consumers.
+- [x] `docker compose up` starts the whole system from a clean machine.
+- [x] Register and log in via Laravel; Product, Order and Inventory verify RS256 JWTs.
+- [x] React shows products and stock; places orders and tracks their status.
+- [x] Order and Inventory communicate only through RabbitMQ; no service touches another service's DB.
+- [x] Outbox in both Go services; consumers use manual ACK, are idempotent, and have retry and DLQ.
+- [x] Cancelling an order returns stock; orders PENDING for more than 2 minutes become `REJECTED`.
+- [x] The last-item scenario (1000 orders, stock of 1) meets every expectation in 5.1.
+- [x] `Idempotency-Key` never creates duplicate orders.
+- [x] A failing dependency produces a proper response within 2s, never a hang.
+- [x] A RabbitMQ restart loses no orders.
+- [x] The last-item result is the same with 3 Inventory and 2 Order replicas.
+- [x] One `correlation_id` traces an order from HTTP through both consumers.
 - [ ] CI runs lint and tests per service, event contract tests included.
-- [ ] Unit tests, integration tests, load tests and a README exist.
+- [x] Unit tests, integration tests, load tests and a README exist.
+
+Checked on 2026-12-16 on the fresh clone of step 14.1: `make lint`, `make test`, `make test-integration` and `make test-load` all passed, and `REVIEW.md` was gone through.
+
+**Known gaps:**
+
+- CI has never run (step 8.5). The same checks pass locally.
+- The cleanup job scans its tables without an index, on purpose ([database-schema.md](database-schema.md)).
 
 ## 7. Phase 2 — Payment
 

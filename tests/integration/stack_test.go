@@ -169,6 +169,10 @@ func containers(t *testing.T, action, service string) {
 	require.NoError(t, err)
 }
 
+// awaitGateway waits until every Nginx worker has resolved the service names again, which happens
+// every 5 seconds. A restarted container can have a new address, and its old one another service.
+func awaitGateway() { time.Sleep(6 * time.Second) }
+
 // outage stops a service. It starts again with the returned function, or after the test.
 func outage(t *testing.T, service string) (end func()) {
 	t.Helper()
@@ -186,6 +190,7 @@ func outage(t *testing.T, service string) (end func()) {
 		defer cancel()
 		_, err := compose(ctx, "up", "-d", "--no-recreate", "--wait")
 		require.NoError(t, err, "the stack must be healthy for the next test")
+		awaitGateway()
 	})
 	return end
 }
