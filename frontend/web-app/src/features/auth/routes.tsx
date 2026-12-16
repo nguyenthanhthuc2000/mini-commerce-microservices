@@ -1,16 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
 
+import { hasFrom } from './from';
 import { useAuth } from './store';
-
-interface FromState {
-  from: string;
-}
-
-function hasFrom(state: unknown): state is FromState {
-  return (
-    typeof state === 'object' && state !== null && 'from' in state && typeof state.from === 'string'
-  );
-}
 
 /** Sends visitors to the login page and remembers where they wanted to go. */
 export function RequireAuth() {

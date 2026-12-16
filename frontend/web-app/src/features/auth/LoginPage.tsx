@@ -3,13 +3,16 @@ import { Link, useLocation } from 'react-router';
 
 import { ErrorMessage } from '@/components/ErrorMessage';
 
+import { initialCredentials } from './demoLogin';
+import { hasFrom } from './from';
 import { useLogin } from './hooks';
 
 export function LoginPage() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const login = useLogin();
   const from: unknown = useLocation().state;
+  const [initial] = useState(() => initialCredentials(hasFrom(from) ? from.from : null));
+  const [email, setEmail] = useState(initial.email);
+  const [password, setPassword] = useState(initial.password);
+  const login = useLogin();
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();

@@ -196,7 +196,10 @@ services:
       rabbitmq: { condition: service_healthy }
 
   web-app:
-    build: ./frontend/web-app
+    build:
+      context: ./frontend/web-app
+      args:
+        VITE_DEMO_LOGIN: ${DEMO_LOGIN:-false}
     image: mini-commerce/web-app
 
 volumes:
