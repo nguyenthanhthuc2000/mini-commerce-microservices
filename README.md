@@ -122,7 +122,7 @@ docker compose up -d --scale inventory-service=3                         # scali
 
 ## Running
 
-> Work in progress following the [roadmap](docs/roadmap.md). Orders are confirmed, rejected and cancelled through RabbitMQ. The PENDING timeout and the cleanup jobs are not built yet: an order waits for as long as Inventory is down.
+> Work in progress following the [roadmap](docs/roadmap.md). Orders are confirmed, rejected and cancelled through RabbitMQ.
 
 ```bash
 cp .env.example .env

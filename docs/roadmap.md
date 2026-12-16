@@ -168,11 +168,11 @@ How to use it:
 
 - [x] **8.1 Cancel an order.** Endpoint and `order.cancelled` in one transaction.
   **Done when:** cancelling a `CONFIRMED` order returns its stock, and cancelling twice returns `200`.
-- [ ] **8.2 PENDING timeout.** Job every 30s, plus `order.cancelled`.
+- [x] **8.2 PENDING timeout.** Job every 30s, plus `order.cancelled`.
   **Done when:** with Inventory stopped, the order becomes `REJECTED (TIMEOUT)`; after Inventory starts, no stock stays reserved.
-- [ ] **8.3 Cleanup job.** Outbox and `processed_events` older than 7 days, both services.
+- [x] **8.3 Cleanup job.** Outbox and `processed_events` older than 7 days, both services.
   **Done when:** a test shows unpublished rows are never deleted.
-- [ ] **8.4 Manual walkthrough.** HTTP file covering success, insufficient stock, cancel, Product down, Inventory down.
+- [x] **8.4 Manual walkthrough.** HTTP file (`tests/manual/walkthrough.http`) covering success, insufficient stock, cancel, Product down, Inventory down.
   **Done when:** each result matches [architecture.md §10](architecture.md#10-failure-scenarios) and the invariants hold.
 - [ ] **8.5 CI.** Lint and tests as a separate job per service, Go with `-race -tags=integration`.
   **Done when:** a push runs the jobs, and a deliberately broken event field makes one fail.

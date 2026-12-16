@@ -109,6 +109,43 @@ func TestCancelAndReplyInParallel_EndCancelledWithOneEvent(t *testing.T) {
 	}
 }
 
+func TestExpirePending_RejectsOldOrdersOnceAcrossReplicas(t *testing.T) {
+	handle, orders, pool := setup(t)
+	_, err := pool.Exec(t.Context(), `
+INSERT INTO orders (id, order_code, user_id, status, total_amount, idempotency_key, request_hash, correlation_id, created_at)
+SELECT gen_random_uuid(), 'old-' || n, 7, 'PENDING', 1, 'old-' || n, 'hash', 'corr-old', now() - interval '121 seconds'
+FROM generate_series(1, 250) n`)
+	require.NoError(t, err)
+	recent, confirmed := insertOrder(t, pool), insertOrder(t, pool)
+	_, err = pool.Exec(t.Context(), `UPDATE orders SET status = 'CONFIRMED', created_at = now() - interval '1 hour' WHERE id = $1`, confirmed)
+	require.NoError(t, err)
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() {
+			<-start
+			if err := orders.ExpirePending(t.Context()); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	require.Equal(t, 250, testdb.Count(t, pool, `SELECT count(*) FROM orders WHERE status = 'REJECTED' AND reject_reason = 'TIMEOUT'`))
+	require.Equal(t, 250, testdb.Count(t, pool, `
+SELECT count(DISTINCT aggregate_id) FROM outbox_events
+WHERE routing_key = 'order.cancelled' AND payload->'data'->>'reason' = 'TIMEOUT' AND correlation_id = 'corr-old'`))
+	require.Equal(t, 250, testdb.Count(t, pool, `SELECT count(*) FROM outbox_events`))
+	requireStatus(t, pool, recent, "PENDING", "")
+	requireStatus(t, pool, confirmed, "CONFIRMED", "")
+
+	var late uuid.UUID
+	require.NoError(t, pool.QueryRow(t.Context(), `SELECT id FROM orders WHERE reject_reason = 'TIMEOUT' LIMIT 1`).Scan(&late))
+	require.NoError(t, handle(t.Context(), reserved(t, late)))
+	requireStatus(t, pool, late, "REJECTED", "TIMEOUT")
+}
+
 func TestInvalidEvents_ArePermanent(t *testing.T) {
 	handle, _, pool := setup(t)
 	id := insertOrder(t, pool)

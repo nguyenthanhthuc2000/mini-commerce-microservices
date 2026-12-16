@@ -15,8 +15,11 @@ const (
 	EventReservationFailed = "inventory.reservation_failed"
 )
 
-// CancelReasonUser is the reason in order.cancelled when the customer cancels.
-const CancelReasonUser = "USER_CANCELLED"
+// Reasons in order.cancelled: the customer cancelled, or Inventory did not answer in time.
+const (
+	CancelReasonUser    = "USER_CANCELLED"
+	CancelReasonTimeout = "TIMEOUT"
+)
 
 // OrderItem is one product in an event.
 type OrderItem struct {

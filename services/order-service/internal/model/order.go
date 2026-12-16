@@ -22,10 +22,11 @@ const (
 // RejectReason tells the customer why an order was rejected.
 type RejectReason string
 
-// Reasons sent by Inventory in inventory.reservation_failed.
+// Reasons: the first two are sent by Inventory in inventory.reservation_failed.
 const (
 	RejectInsufficientStock RejectReason = "INSUFFICIENT_STOCK"
 	RejectProductNotFound   RejectReason = "PRODUCT_NOT_FOUND"
+	RejectTimeout           RejectReason = "TIMEOUT" // Inventory did not answer
 )
 
 // Order is an order with its items. Amounts are integer VND.

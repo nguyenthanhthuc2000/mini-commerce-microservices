@@ -38,6 +38,7 @@ type Repository interface {
 	Confirm(ctx context.Context, db repository.DBTX, id uuid.UUID) (bool, error)
 	Reject(ctx context.Context, db repository.DBTX, id uuid.UUID, reason model.RejectReason) (bool, error)
 	Cancel(ctx context.Context, db repository.DBTX, userID int64, id uuid.UUID) (bool, error)
+	ExpirePending(ctx context.Context, db repository.DBTX, limit int) ([]repository.ExpiredOrder, error)
 	FindByIdempotencyKey(ctx context.Context, db repository.DBTX, userID int64, key string) (*model.Order, error)
 	FindForUser(ctx context.Context, db repository.DBTX, userID int64, id uuid.UUID) (*model.Order, error)
 	ListForUser(ctx context.Context, db repository.DBTX, userID int64, limit, offset int) ([]model.Order, int64, error)

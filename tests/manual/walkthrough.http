@@ -1,0 +1,114 @@
+# Manual walkthrough of the saga. Expected results: docs/architecture.md §10.
+#
+# For the "REST Client" extension of VS Code. Run `make up && make seed` first, then send the
+# requests from top to bottom. Change @product if its stock has run out.
+
+@host = http://localhost
+@product = 1
+@json = application/json
+
+### Log in as a customer → 200
+# @name login
+POST {{host}}/api/auth/login
+Content-Type: {{json}}
+
+{ "email": "user1@example.com", "password": "password123" }
+
+### Log in as an admin → 200
+# @name admin
+POST {{host}}/api/auth/login
+Content-Type: {{json}}
+
+{ "email": "admin@example.com", "password": "password123" }
+
+### Stock before → remember available_quantity
+GET {{host}}/api/inventory/stocks?product_ids={{product}}
+
+# ---------------------------------------------------------------- 1. Success
+
+### Order 2 units → 202, PENDING
+# @name order
+POST {{host}}/api/orders
+Authorization: Bearer {{login.response.body.data.access_token}}
+Idempotency-Key: {{$guid}}
+Content-Type: {{json}}
+
+{ "items": [{ "product_id": {{product}}, "quantity": 2 }] }
+
+### A second later → CONFIRMED, and the stock is 2 lower
+GET {{host}}/api/orders/{{order.response.body.data.id}}
+Authorization: Bearer {{login.response.body.data.access_token}}
+
+# ---------------------------------------------------------------- 2. Cancel
+
+### Cancel → 200, CANCELLED. Send it twice: same answer. The stock returns to its first value.
+POST {{host}}/api/orders/{{order.response.body.data.id}}/cancel
+Authorization: Bearer {{login.response.body.data.access_token}}
+
+# ---------------------------------------------------------------- 3. Insufficient stock
+
+### Create a product without stock → 201
+# @name emptyProduct
+POST {{host}}/api/products
+Authorization: Bearer {{admin.response.body.data.access_token}}
+Content-Type: {{json}}
+
+{ "category_id": 1, "sku": "WALK-{{$timestamp}}", "name": "Walkthrough product", "price": 1000 }
+
+### Give it 1 unit → 200
+POST {{host}}/api/inventory/stocks/{{emptyProduct.response.body.data.id}}/adjustments
+Authorization: Bearer {{admin.response.body.data.access_token}}
+Content-Type: {{json}}
+
+{ "delta": 1, "reason": "Walkthrough" }
+
+### Order 2 units → 202, PENDING
+# @name tooMany
+POST {{host}}/api/orders
+Authorization: Bearer {{login.response.body.data.access_token}}
+Idempotency-Key: {{$guid}}
+Content-Type: {{json}}
+
+{ "items": [{ "product_id": {{emptyProduct.response.body.data.id}}, "quantity": 2 }] }
+
+### A second later → REJECTED, INSUFFICIENT_STOCK
+GET {{host}}/api/orders/{{tooMany.response.body.data.id}}
+Authorization: Bearer {{login.response.body.data.access_token}}
+
+### Cancelling a rejected order → 409 ORDER_NOT_CANCELLABLE
+POST {{host}}/api/orders/{{tooMany.response.body.data.id}}/cancel
+Authorization: Bearer {{login.response.body.data.access_token}}
+
+# ---------------------------------------------------------------- 4. Product Service down
+# Run: docker compose stop product-service
+
+### Order → 503 PRODUCT_SERVICE_UNAVAILABLE within 2 seconds, and no order is created
+POST {{host}}/api/orders
+Authorization: Bearer {{login.response.body.data.access_token}}
+Idempotency-Key: {{$guid}}
+Content-Type: {{json}}
+
+{ "items": [{ "product_id": {{product}}, "quantity": 1 }] }
+
+# Run: docker compose start product-service
+
+# ---------------------------------------------------------------- 5. Inventory Service down
+# Run: docker compose stop inventory-service
+
+### Order → 202, PENDING: the order is accepted and its event waits in the queue
+# @name waiting
+POST {{host}}/api/orders
+Authorization: Bearer {{login.response.body.data.access_token}}
+Idempotency-Key: {{$guid}}
+Content-Type: {{json}}
+
+{ "items": [{ "product_id": {{product}}, "quantity": 1 }] }
+
+### PENDING at first. Between 2 and 2.5 minutes later → REJECTED, TIMEOUT
+GET {{host}}/api/orders/{{waiting.response.body.data.id}}
+Authorization: Bearer {{login.response.body.data.access_token}}
+
+# Run: docker compose start inventory-service
+
+### A few seconds later → the stock has its first value again: nothing stays reserved
+GET {{host}}/api/inventory/stocks?product_ids={{product}}
