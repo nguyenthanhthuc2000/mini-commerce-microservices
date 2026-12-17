@@ -34,6 +34,7 @@ paths:
       operationId: listProducts
       security: []
       summary: List active products
+      description: Cached for up to 60 seconds; a product write drops the cache.
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - name: search

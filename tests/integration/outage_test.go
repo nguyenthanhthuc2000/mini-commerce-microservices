@@ -161,3 +161,52 @@ func TestMySQLDown_OnlyTheCatalogAndLoginFail(t *testing.T) {
 	requireQuickFailure(t, http.StatusServiceUnavailable, "PRODUCT_SERVICE_UNAVAILABLE", http.MethodPost, "/api/orders", uuid.NewString(), items(product, 1))
 	awaitStatus(t, placed.ID, "CONFIRMED", soon)
 }
+
+type listed struct {
+	ID    int64 `json:"id"`
+	Price int   `json:"price"`
+}
+
+// listing returns the public product list, reduced to products created by this test.
+func listing(t *testing.T) []listed {
+	t.Helper()
+	return call[[]listed](t, http.StatusOK, http.MethodGet, "/api/products?search="+t.Name(), "", "", nil)
+}
+
+func setPrice(t *testing.T, product int64, price int) {
+	t.Helper()
+	call[any](t, http.StatusOK, http.MethodPut, "/api/products/"+itoa(product), admin, "",
+		map[string]any{"category_id": 1, "name": t.Name(), "price": price})
+}
+
+func TestProductList_IsCachedInRedisAndShowsWritesAtOnce(t *testing.T) {
+	product := newProduct(t, 0)
+	require.Equal(t, []listed{{product, 1000}}, listing(t))
+	keys, err := compose(t.Context(), "exec", "-T", "redis", "redis-cli", "--scan", "--pattern", "*product-list:*")
+	require.NoError(t, err)
+	require.Contains(t, string(keys), "product-list:generation")
+	for price := 2000; price < 2010; price++ {
+		setPrice(t, product, price)
+		require.Equal(t, []listed{{product, price}}, listing(t))
+		require.Equal(t, []listed{{product, price}}, listing(t), "from the cache")
+	}
+}
+
+func TestRedisDown_TheCatalogStillWorks(t *testing.T) {
+	product := newProduct(t, 5)
+	require.Len(t, listing(t), 1)
+	end := outage(t, "redis")
+	start := time.Now()
+	require.Equal(t, []listed{{product, 1000}}, listing(t))
+	setPrice(t, product, 2000)
+	require.Equal(t, []listed{{product, 2000}}, listing(t))
+	placed := place(t, product, 1)
+	require.Less(t, time.Since(start), 10*time.Second)
+	awaitStatus(t, placed.ID, "CONFIRMED", soon)
+	end()
+	require.Eventually(t, func() bool {
+		_, err := compose(t.Context(), "exec", "-T", "redis", "redis-cli", "ping")
+		return err == nil
+	}, soon, 200*time.Millisecond)
+	require.Equal(t, []listed{{product, 2000}}, listing(t), "nothing from before the outage")
+}

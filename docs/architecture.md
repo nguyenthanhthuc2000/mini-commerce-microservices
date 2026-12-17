@@ -20,7 +20,7 @@
 | Order Service | Go + Gin + pgx | PostgreSQL `order_db` | Orders, order items, order status |
 | Inventory Service | Go + Gin + pgx | PostgreSQL `inventory_db` | Stock, reservations |
 | Message Broker | RabbitMQ | — | Events between Order and Inventory |
-| Cache *(should have)* | Redis | — | Product list cache for Product Service |
+| Cache | Redis | — | Public product list of Product Service. Optional at runtime: without it the list comes from MySQL |
 
 One MySQL container hosts two logical databases; PostgreSQL likewise. Each service has its own DB user with privileges on its own database only.
 
@@ -244,6 +244,7 @@ Any DB error rolls back the whole transaction, including `processed_events`. A t
 | Inventory Postgres has a transient error (deadlock, statement timeout) | Message goes to the retry queue, up to 3 times, then to the DLQ. |
 | Inventory Postgres is down | The consumer pauses and messages stay in the queue, nothing goes to the DLQ. It resumes once the DB is back. |
 | Malformed message (bad JSON, unknown version) | Straight to the DLQ, no retry. |
+| Redis down | The product list is read from MySQL and product writes still succeed. A write made while Redis is unreachable may take up to 60 seconds to show in the list; order prices are never cached. |
 | 1000 orders for a product with 1 unit left | Exactly 1 `CONFIRMED`, the rest `REJECTED`, stock never negative. See [roadmap.md](roadmap.md#5-required-test-scenarios). |
 
 ## 11. Deploying one service
