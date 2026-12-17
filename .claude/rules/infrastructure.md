@@ -13,7 +13,7 @@ paths:
 
 - One compose file for the whole system; service names match directory names (`auth-service`, `order-service`, ...).
 - Every container has a `healthcheck`. Application services use `depends_on: { <dep>: { condition: service_healthy } }`.
-- Only the gateway (80, and the API docs on `127.0.0.1:8090`), RabbitMQ management (15672), and RabbitMQ AMQP and Redis on `127.0.0.1` are published. Debug ports of application services (8001–8004) belong in `docker-compose.debug.yml` only, so the main file can be scaled. Databases are published for local debugging only and bound to `127.0.0.1`.
+- Only the gateway (80, and the API docs on `127.0.0.1:8090`–`8094`), RabbitMQ management (15672), and RabbitMQ AMQP and Redis on `127.0.0.1` are published. Debug ports of application services (8001–8004) belong in `docker-compose.debug.yml` only, so the main file can be scaled. Databases are published for local debugging only and bound to `127.0.0.1`.
 - Named volumes for MySQL, PostgreSQL, RabbitMQ data. `docker compose down -v` must give a clean slate.
 - RabbitMQ loads `infrastructure/rabbitmq/definitions.json` (topology only) via `load_definitions` in `rabbitmq.conf`. The user comes from `.env`: RabbitMQ ignores `RABBITMQ_DEFAULT_USER` when definitions are loaded, so `entrypoint.sh` writes it into a second definitions file. Never commit a user or password.
 - `secrets/jwt/` is mounted read-only: private key only into `auth-service`, public key into every service (Auth verifies tokens too, for `/api/auth/me`).
@@ -35,4 +35,4 @@ paths:
 
 ## Makefile
 
-Targets stay thin wrappers: `up`, `down`, `logs`, `status`, `lint` (includes `lint-openapi`), `test`, `test-integration`, `test-last-item`, `test-load`, `migrate`, `seed`, `reset` (`down -v`, then `up` and `seed`). `test` runs the Go suites with `-race -tags=integration`; `test-integration` is the end-to-end suite. Each target prints what it runs and fails on the first error.
+Targets stay thin wrappers: `up`, `docs`, `down`, `logs`, `status`, `lint` (includes `lint-openapi`), `test`, `test-integration`, `test-last-item`, `test-load`, `migrate`, `seed`, `reset` (`down -v`, then `up` and `seed`). `test` runs the Go suites with `-race -tags=integration`; `test-integration` is the end-to-end suite. Each target prints what it runs and fails on the first error.

@@ -127,6 +127,10 @@ services:
     ports:
       - "${GATEWAY_PORT:-80}:80"
       - "127.0.0.1:${API_DOCS_PORT:-8090}:8090"
+      - "127.0.0.1:${AUTH_DOCS_PORT:-8091}:8091"
+      - "127.0.0.1:${PRODUCT_DOCS_PORT:-8092}:8092"
+      - "127.0.0.1:${ORDER_DOCS_PORT:-8093}:8093"
+      - "127.0.0.1:${INVENTORY_DOCS_PORT:-8094}:8094"
     volumes:
       - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./infrastructure/nginx/errors:/usr/share/nginx/errors:ro
@@ -196,7 +200,7 @@ services:
       inventory-migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
 
-  # Swagger UI for every service's openapi.yaml, served by the gateway on API_DOCS_PORT and at /docs/
+  # Swagger UI for every service's openapi.yaml, served by the gateway on API_DOCS_PORT, on one port per service, and at /docs/
   api-docs:
     image: swaggerapi/swagger-ui:v5.36.0
     environment:

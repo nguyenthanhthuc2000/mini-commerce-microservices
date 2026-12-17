@@ -10,10 +10,18 @@ define in_services
 	done
 endef
 
-.PHONY: up down logs status migrate seed reset lint lint-openapi test test-integration test-last-item test-load
+.PHONY: up docs down logs status migrate seed reset lint lint-openapi test test-integration test-last-item test-load
 
 up:
 	docker compose up -d --build --wait
+	@$(MAKE) --no-print-directory docs
+
+# Links to the API docs, with the ports in use
+docs:
+	@for s in 8090:All 8091:Auth 8092:Product 8093:Order 8094:Inventory; do \
+	  address=$$(docker compose port gateway $${s%%:*}) || exit 1; \
+	  printf 'API docs %-10s http://localhost:%s\n' "$${s#*:}" "$${address##*:}"; \
+	done
 
 down:
 	docker compose down
