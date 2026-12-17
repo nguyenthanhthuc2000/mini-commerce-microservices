@@ -4,7 +4,7 @@
 
 Base URL through the gateway: `http://localhost`.
 
-Each service keeps an OpenAPI 3.1 spec of its endpoints in `services/<service>/openapi.yaml`. Swagger UI shows all four at http://localhost/docs/ and can call the API through the gateway (log in, then **Authorize** with the token). This file stays the contract: a change to an endpoint updates this file and the spec in the same commit. A test in each service fails when the spec and the routes the service serves differ, and `make lint-openapi` validates the specs.
+Each service keeps an OpenAPI 3.1 spec of its endpoints in `services/<service>/openapi.yaml`. Swagger UI shows all four at http://localhost:8090 (`API_DOCS_PORT`, also at http://localhost/docs/) and can call the API through the gateway (log in, then **Authorize** with the token). This file stays the contract: a change to an endpoint updates this file and the spec in the same commit. A test in each service fails when the spec and the routes the service serves differ, and `make lint-openapi` validates the specs.
 
 ## 1. Conventions
 

@@ -21,6 +21,20 @@ func TestGateway_ServesTheAPIDocsOfEveryService(t *testing.T) {
 		require.True(t, strings.HasPrefix(string(spec), "openapi: 3.1.0"), service)
 	}
 
+	// The docs have their own port, where "Try it out" reaches the API
+	docs := "http://localhost:" + port("API_DOCS_PORT", "8090")
+	for path, want := range map[string]int{
+		"/": http.StatusOK, "/docs/specs/order-service.yaml": http.StatusOK,
+		"/api/products": http.StatusOK, "/api/orders": http.StatusUnauthorized, "/internal/products?ids=1": http.StatusNotFound,
+	} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, docs+path, http.NoBody)
+		require.NoError(t, err)
+		res, err := client.Do(req)
+		require.NoError(t, err)
+		require.NoError(t, res.Body.Close())
+		require.Equal(t, want, res.StatusCode, path)
+	}
+
 	// Documenting /internal does not expose it
 	status, _, err = request(t.Context(), http.MethodGet, "/internal/products?ids=1", "", "", nil)
 	require.NoError(t, err)

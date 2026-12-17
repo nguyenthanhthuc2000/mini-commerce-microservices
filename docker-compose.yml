@@ -126,6 +126,7 @@ services:
     image: nginx:1.28-alpine
     ports:
       - "${GATEWAY_PORT:-80}:80"
+      - "127.0.0.1:${API_DOCS_PORT:-8090}:8090"
     volumes:
       - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./infrastructure/nginx/errors:/usr/share/nginx/errors:ro
@@ -195,7 +196,7 @@ services:
       inventory-migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
 
-  # Swagger UI for every service's openapi.yaml, served by the gateway at /docs/
+  # Swagger UI for every service's openapi.yaml, served by the gateway on API_DOCS_PORT and at /docs/
   api-docs:
     image: swaggerapi/swagger-ui:v5.36.0
     environment:
