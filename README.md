@@ -104,7 +104,7 @@ tests/
 | Service | Port |
 |---|---:|
 | Nginx (gateway) | 80 |
-| API docs (Swagger UI, through the gateway) | 8090 |
+| API docs: all services / Auth / Product / Order / Inventory | 8090 / 8091 / 8092 / 8093 / 8094 |
 | React (dev) | 5173 |
 | Auth | 8001 |
 | Product | 8002 |
@@ -135,11 +135,12 @@ cp .env.example .env
 ./infrastructure/scripts/generate-jwt-keys.sh
 make up      # builds the images, runs the migrations, waits until everything is healthy
 make seed    # demo accounts, products and 100 units of each product
+make docs    # links to the API docs of each service
 ```
 
 `make reset` puts the system back in this state: it deletes every database, queue and cache (all orders, new accounts and stock changes are lost), then runs `make up` and `make seed` again.
 
-Open http://localhost and log in as `user1@example.com` (up to `user100`) or `admin@example.com`, password `password123`. The admin manages products, stock and orders at http://localhost/admin. The API docs of every service are at http://localhost:8090 (Swagger UI): log in with `POST /api/auth/login`, press **Authorize** and paste `data.access_token` to try the other endpoints. The login form already contains a demo account; `DEMO_LOGIN=false` in `.env` and a rebuild of `web-app` turn that off.
+Open http://localhost and log in as `user1@example.com` (up to `user100`) or `admin@example.com`, password `password123`. The admin manages products, stock and orders at http://localhost/admin. The API docs of every service are at http://localhost:8090 (Swagger UI, with a selector for the service), and each service has a port of its own: `make docs` prints the links. To try an endpoint, log in with `POST /api/auth/login`, press **Authorize** and paste `data.access_token`. Each port keeps its own token. The login form already contains a demo account; `DEMO_LOGIN=false` in `.env` and a rebuild of `web-app` turn that off.
 
 ## Testing
 

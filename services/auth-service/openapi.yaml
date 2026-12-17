@@ -9,7 +9,8 @@ info:
     Source of truth: `docs/api-contracts.md` §1 and §3. Change both in the same commit.
 
     **Try it out**: log in with `POST /api/auth/login`, copy `data.access_token`, then press
-    **Authorize** and paste it. Swagger UI keeps it for the other services too.
+    **Authorize** and paste it. Swagger UI keeps it per port:
+    on 8090 it also covers the other services, on their own ports paste it once each.
   license:
     name: Learning project
 servers:

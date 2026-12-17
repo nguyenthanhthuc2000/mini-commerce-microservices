@@ -1,6 +1,7 @@
 package integration_test
 
 import (
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -33,6 +34,22 @@ func TestGateway_ServesTheAPIDocsOfEveryService(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, res.Body.Close())
 		require.Equal(t, want, res.StatusCode, path)
+	}
+
+	// Each service alone, on its own port
+	for service, address := range map[string]string{
+		"auth-service": port("AUTH_DOCS_PORT", "8091"), "product-service": port("PRODUCT_DOCS_PORT", "8092"),
+		"order-service": port("ORDER_DOCS_PORT", "8093"), "inventory-service": port("INVENTORY_DOCS_PORT", "8094"),
+	} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
+			"http://localhost:"+address+"/docs/swagger-initializer.js", http.NoBody)
+		require.NoError(t, err)
+		res, err := client.Do(req)
+		require.NoError(t, err)
+		script, err := io.ReadAll(res.Body)
+		require.NoError(t, err)
+		require.NoError(t, res.Body.Close())
+		require.Contains(t, string(script), `url: "specs/`+service+`.yaml"`)
 	}
 
 	// Documenting /internal does not expose it
