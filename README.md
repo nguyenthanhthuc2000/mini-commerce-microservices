@@ -11,7 +11,7 @@ A mini e-commerce system built as microservices to practice sagas over RabbitMQ,
 | [docs/architecture.md](docs/architecture.md) | Components, business flows, correctness mechanisms, security, failure scenarios, deploying one service |
 | [docs/database-schema.md](docs/database-schema.md) | Schema per database, constraints, invariants |
 | [docs/api-contracts.md](docs/api-contracts.md) | REST API, request/response conventions, error codes |
-| `services/*/openapi.yaml` | OpenAPI spec of each service, browsable at http://localhost/docs/ |
+| `services/*/openapi.yaml` | OpenAPI spec of each service, browsable at http://localhost:8090 |
 | [docs/event-contracts.md](docs/event-contracts.md) | Events, RabbitMQ topology, retry/DLQ, consumer rules |
 | [docs/roadmap.md](docs/roadmap.md) | 14-day plan split into steps, test scenarios, Definition of Done |
 | [docs/payment-phase.md](docs/payment-phase.md) | Phase 2 design: online payments, refunds, webhooks (planned) |
@@ -104,6 +104,7 @@ tests/
 | Service | Port |
 |---|---:|
 | Nginx (gateway) | 80 |
+| API docs (Swagger UI, through the gateway) | 8090 |
 | React (dev) | 5173 |
 | Auth | 8001 |
 | Product | 8002 |
@@ -114,7 +115,7 @@ tests/
 | RabbitMQ AMQP / Management | 5672 / 15672 |
 | Redis | 6379 |
 
-Every infrastructure port can be changed in `.env` (for example `POSTGRES_PORT`) when another program already uses it; databases, RabbitMQ and Redis listen on `127.0.0.1` only.
+Every infrastructure port can be changed in `.env` (for example `POSTGRES_PORT`) when another program already uses it; databases, RabbitMQ, Redis and the API docs listen on `127.0.0.1` only.
 
 Ports 8001–8004 are for direct debugging only and are published by `docker-compose.debug.yml`, not by the main file, because a fixed host port prevents `--scale`:
 
@@ -138,7 +139,7 @@ make seed    # demo accounts, products and 100 units of each product
 
 `make reset` puts the system back in this state: it deletes every database, queue and cache (all orders, new accounts and stock changes are lost), then runs `make up` and `make seed` again.
 
-Open http://localhost and log in as `user1@example.com` (up to `user100`) or `admin@example.com`, password `password123`. The admin manages products, stock and orders at http://localhost/admin. The API docs of every service are at http://localhost/docs/ (Swagger UI): log in with `POST /api/auth/login`, press **Authorize** and paste `data.access_token` to try the other endpoints. The login form already contains a demo account; `DEMO_LOGIN=false` in `.env` and a rebuild of `web-app` turn that off.
+Open http://localhost and log in as `user1@example.com` (up to `user100`) or `admin@example.com`, password `password123`. The admin manages products, stock and orders at http://localhost/admin. The API docs of every service are at http://localhost:8090 (Swagger UI): log in with `POST /api/auth/login`, press **Authorize** and paste `data.access_token` to try the other endpoints. The login form already contains a demo account; `DEMO_LOGIN=false` in `.env` and a rebuild of `web-app` turn that off.
 
 ## Testing
 
