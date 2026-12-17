@@ -24,4 +24,4 @@ Owns: `categories`, `products` in `product_db`. Contract: `docs/api-contracts.md
   - Returns `INACTIVE` products too; unknown ids are simply absent.
   - Single `whereIn` query; target p95 < 50ms. It sits on the order hot path.
 - Search: `name LIKE ?` with a bound parameter (or FULLTEXT); never interpolate input into SQL.
-- Cache (should have): Redis cache for the public product list, keyed by query params, invalidated on product write. Never cache `/internal/products` (prices must be current).
+- Cache: `ProductListCache` keeps the public product list in Redis for 60 seconds, keyed by query params. Every code path that writes products calls `invalidate()` after the commit. Redis is optional: its failure must never fail a request. Never cache `/internal/products` (prices must be current).

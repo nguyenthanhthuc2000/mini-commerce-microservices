@@ -57,7 +57,7 @@ mini-commerce-microservices/
 │   ├── mysql/
 │   ├── postgres/
 │   ├── rabbitmq/             # definitions.json: exchange, queues, retry, DLQ
-│   └── redis/
+│   └── scripts/              # seed.sh, status.sh
 ├── contracts/
 │   └── events/               # one JSON sample per event version, used by contract tests
 ├── docs/

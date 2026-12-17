@@ -247,7 +247,8 @@ Days 6–8 tested each mechanism alone. These steps test the running system.
   **Done when:** every command in it has been run as written.
 - [x] **13.4 Admin screens.** Products (create, edit, stop selling, stock) and orders of every customer, read-only.
   **Done when:** a customer's token gets `403` on every admin endpoint.
-- [x] **13.5 Catch up** on unfinished steps. Only if none are left: Redis cache or circuit breaker. Only CI (8.5) is left; neither extra was added.
+- [x] **13.5 Catch up** on unfinished steps. Only if none are left: Redis cache or circuit breaker. Only CI (8.5) is left; neither extra was added then.
+  **Added later:** the Redis cache for the public product list (2026-12-17).
 
 **Deliverable:** the system can be debugged and tested by someone else.
 

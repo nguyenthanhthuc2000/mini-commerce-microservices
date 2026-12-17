@@ -12,6 +12,7 @@ use App\Http\Requests\UpdateProductRequest;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
 use App\Services\Catalog;
+use App\Services\ProductListCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -19,29 +20,33 @@ final class ProductController
 {
     private const DEFAULT_PER_PAGE = 20;
 
-    public function __construct(private readonly Catalog $catalog) {}
+    public function __construct(
+        private readonly Catalog $catalog,
+        private readonly ProductListCache $listCache,
+    ) {}
 
     public function index(ListProductsRequest $request): JsonResponse
     {
-        $page = $this->catalog->search(
-            $request->filled('search') ? $request->string('search')->value() : null,
-            $request->filled('category_id') ? $request->integer('category_id') : null,
-            $request->filled('page') ? $request->integer('page') : 1,
-            $request->filled('per_page') ? $request->integer('per_page') : self::DEFAULT_PER_PAGE,
-        );
+        $search = $request->filled('search') ? $request->string('search')->value() : null;
+        $categoryId = $request->filled('category_id') ? $request->integer('category_id') : null;
+        $page = $request->filled('page') ? $request->integer('page') : 1;
+        $perPage = $request->filled('per_page') ? $request->integer('per_page') : self::DEFAULT_PER_PAGE;
 
-        return $this->page($page);
+        return new JsonResponse($this->listCache->remember(
+            ['search' => $search, 'category_id' => $categoryId, 'page' => $page, 'per_page' => $perPage],
+            fn (): array => $this->page($this->catalog->search($search, $categoryId, $page, $perPage)),
+        ));
     }
 
     /** For admins: inactive products too. */
     public function indexAll(ListAllProductsRequest $request): JsonResponse
     {
-        return $this->page($this->catalog->searchAll(
+        return new JsonResponse($this->page($this->catalog->searchAll(
             $request->filled('search') ? $request->string('search')->value() : null,
             $request->enum('status', ProductStatus::class),
             $request->filled('page') ? $request->integer('page') : 1,
             $request->filled('per_page') ? $request->integer('per_page') : self::DEFAULT_PER_PAGE,
-        ));
+        )));
     }
 
     /** For admins: an inactive product too. */
@@ -76,12 +81,15 @@ final class ProductController
         return new ProductResource($this->catalog->deactivate($id));
     }
 
-    /** @param LengthAwarePaginator<int, Product> $page */
-    private function page(LengthAwarePaginator $page): JsonResponse
+    /**
+     * @param  LengthAwarePaginator<int, Product>  $page
+     * @return array<string, mixed> plain values only, so that it can be cached
+     */
+    private function page(LengthAwarePaginator $page): array
     {
-        return new JsonResponse([
-            'data' => ProductResource::collection($page->items()),
+        return [
+            'data' => ProductResource::collection($page->items())->resolve(),
             'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
-        ]);
+        ];
     }
 }

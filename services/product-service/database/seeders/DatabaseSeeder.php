@@ -7,6 +7,7 @@ namespace Database\Seeders;
 use App\Enums\ProductStatus;
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\ProductListCache;
 use Illuminate\Database\Seeder;
 
 /** Demo catalog. Running it again keeps existing products, including changed prices. */
@@ -34,7 +35,7 @@ final class DatabaseSeeder extends Seeder
         ]],
     ];
 
-    public function run(): void
+    public function run(ProductListCache $listCache): void
     {
         foreach (self::CATALOG as [$name, $slug, $products]) {
             $category = Category::query()->firstOrCreate(['slug' => $slug], ['name' => $name]);
@@ -45,5 +46,6 @@ final class DatabaseSeeder extends Seeder
                 ]);
             }
         }
+        $listCache->invalidate();
     }
 }

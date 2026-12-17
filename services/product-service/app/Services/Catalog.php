@@ -14,6 +14,8 @@ use Illuminate\Validation\ValidationException;
 
 final class Catalog
 {
+    public function __construct(private readonly ProductListCache $listCache) {}
+
     /** @return LengthAwarePaginator<int, Product> products on sale, newest first */
     public function search(?string $search, ?int $categoryId, int $page, int $perPage): LengthAwarePaginator
     {
@@ -76,6 +78,8 @@ final class Catalog
             throw ValidationException::withMessages(['sku' => ['The sku has already been taken.']]);
         }
 
+        $this->listCache->invalidate();
+
         return $product->refresh();
     }
 
@@ -84,6 +88,7 @@ final class Catalog
     {
         $product = $this->find($id);
         $product->update($attributes);
+        $this->listCache->invalidate();
 
         return $product;
     }

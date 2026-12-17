@@ -28,8 +28,9 @@ return [
             'host' => env('REDIS_HOST', '127.0.0.1'),
             'port' => env('REDIS_PORT', '6379'),
             'database' => '0',
-            'timeout' => 1.0,
-            'read_timeout' => 1.0,
+            // Short: when Redis hangs, every request waits this long before it uses the database
+            'timeout' => 0.2,
+            'read_timeout' => 0.2,
         ],
     ],
 ];

@@ -141,6 +141,8 @@ There is no logout endpoint: tokens are stateless and the client discards them (
 | GET | `/api/categories` | — | List categories |
 | GET | `/internal/products?ids=101,102` | Internal | Batch lookup for Order Service, max 50 ids |
 
+`GET /api/products` is cached for up to 60 seconds. Creating, updating or deactivating a product drops the cache, so the change shows in the next request. The other endpoints are never cached.
+
 **Create product** `POST /api/products` → `201`
 
 ```json
